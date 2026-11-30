@@ -20,16 +20,12 @@ const HeroSection = () => {
         </h1>
         
         <p className="text-xl text-gray-300 max-w-3xl mx-auto mb-10">
-          Every roast is recorded personally by Gabriel Mangabeira, ex-Head of Growth at Binance LATAM. You get the wallet-connect drop-offs, the trust gaps, and the copy that loses non-experts, ranked by what costs you the most.
+          Paste your URL for a free AI review of your Web3 landing page. You’ll get a full-page screenshot and specific feedback on your messaging, trust signals, and calls to action.
         </p>
         
         <UrlForm />
 
         <div className="mt-12 flex flex-wrap justify-center gap-x-12 gap-y-6">
-          <div className="flex items-center">
-            <ArrowRight size={20} className="text-web3-purple mr-2" />
-            <span className="text-gray-300">Ex-Binance LATAM</span>
-          </div>
           <div className="flex items-center">
             <ArrowRight size={20} className="text-web3-purple mr-2" />
             <span className="text-gray-300">Web3-Specific Analysis</span>
