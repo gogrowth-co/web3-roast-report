@@ -20,7 +20,7 @@ const FounderSection = () => {
         </h3>
 
         <p className="text-sm text-gray-400 mb-6">
-          Web3 Growth Consultant
+          Web3 Growth Expert
         </p>
 
         <div className="text-white text-base leading-relaxed space-y-4 text-center">
