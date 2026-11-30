@@ -20,12 +20,12 @@ const FounderSection = () => {
         </h3>
 
         <p className="text-sm text-gray-400 mb-6">
-          Web3 Growth Consultant, Ex-Binance LATAM
+          Web3 Growth Consultant
         </p>
 
         <div className="text-white text-base leading-relaxed space-y-4 text-center">
           <p>
-            I ran growth at Binance LATAM. I have worked with DeFi protocols, wallets, and CEX/DEX platforms across LATAM and Europe. I built this tool because 90% of Web3 landing pages fail for the same 5 reasons. The teams behind them have no objective data to act on.
+            I’ve worked with DeFi protocols, wallets, and exchanges across Latin America and Europe. I built Web3 Roast to help teams spot where their landing pages lose people and decide what to fix first.
           </p>
           <p>
             The Expert Video Roast is a 20-minute walkthrough I record personally. I screenshare your page, call out every conversion killer, and rank fixes by impact.
