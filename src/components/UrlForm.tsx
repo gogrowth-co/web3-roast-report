@@ -9,6 +9,13 @@ import { Loader2 } from "lucide-react";
 import { trackUrlSubmission } from '@/utils/analytics';
 import { isPublicWebUrl } from '@/utils/url';
 
+const ANALYZE_FAILED = "We couldn't analyze this page. Check that the URL is public and try again.";
+
+// A server explanation (e.g. the daily cap) is worth showing as is; the SDK's
+// generic transport errors are not.
+const serverMessageOf = (error: any): string | undefined =>
+  error?.isServerMessage ? error.message : undefined;
+
 const UrlForm = () => {
   const [url, setUrl] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -95,7 +102,12 @@ const UrlForm = () => {
               // context wasn't JSON -- fall through to the generic message
             }
           }
-          throw new Error(serverMessage || error.message);
+          if (serverMessage) {
+            const err = new Error(serverMessage) as Error & { isServerMessage?: boolean };
+            err.isServerMessage = true;
+            throw err;
+          }
+          throw new Error(error.message);
         }
         if (!data?.roastId) throw new Error("Didn't get a roast ID back. Please try again.");
 
@@ -104,7 +116,9 @@ const UrlForm = () => {
       }
       
     } catch (error: any) {
-      const errorMessage = error.message || "An error occurred. Please try again.";
+      // Keep the URL in the field so the visitor can fix it and retry.
+      const errorMessage = serverMessageOf(error) || ANALYZE_FAILED;
+      setValidationError(errorMessage);
       toast.error(errorMessage);
       console.error("Error creating roast:", error);
     } finally {
@@ -113,44 +127,48 @@ const UrlForm = () => {
   };
 
   return (
-    <form onSubmit={handleSubmit} className="w-full max-w-2xl mx-auto">
+    <form onSubmit={handleSubmit} className="w-full" noValidate>
+      <label htmlFor="landing-page-url" className="block text-sm font-medium text-gray-200 mb-2 text-left">
+        Landing page URL
+      </label>
       <div className="flex flex-col sm:flex-row gap-2">
-        <div className="flex-grow">
-          <Input
-            type="text"
-            value={url}
-            onChange={(e) => {
-              setUrl(e.target.value);
-              setValidationError(''); // Clear validation error when typing
-            }}
-            placeholder="Enter your Web3 project URL (e.g., https://uniswap.org)"
-            className={`flex-1 bg-web3-light-gray border-web3-light-gray focus:border-web3-purple focus:ring-web3-purple/50 ${
-              validationError ? 'border-red-500' : ''
-            }`}
-            aria-invalid={!!validationError}
-          />
-          {validationError && (
-            <p className="text-xs text-red-500 mt-1">{validationError}</p>
-          )}
-        </div>
-        <Button 
-          type="submit" 
-          className="bg-web3-orange hover:bg-web3-orange/90 text-web3-dark font-bold"
+        <Input
+          id="landing-page-url"
+          type="url"
+          inputMode="url"
+          autoComplete="url"
+          value={url}
+          onChange={(e) => {
+            setUrl(e.target.value);
+            setValidationError(''); // Clear the error when typing
+          }}
+          placeholder="https://yourproject.com"
+          className={`h-12 w-full sm:flex-1 text-base bg-web3-light-gray border-web3-light-gray focus:border-web3-purple focus:ring-web3-purple/50 ${
+            validationError ? 'border-red-500' : ''
+          }`}
+          aria-invalid={!!validationError}
+          aria-describedby={validationError ? 'landing-page-url-error' : undefined}
+        />
+        <Button
+          type="submit"
+          className="h-12 w-full sm:w-auto px-6 text-base bg-web3-orange hover:bg-web3-orange/90 text-web3-dark font-bold"
           disabled={isLoading}
         >
           {isLoading ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              <span>Scanning...</span>
+              <span>Analyzing your page…</span>
             </>
           ) : (
-            "Roast It! 🔥"
+            "Roast my page"
           )}
         </Button>
       </div>
-      <p className="text-xs text-gray-400 mt-2 text-center sm:text-left">
-        Free tier: Instant AI analysis with actionable recommendations
-      </p>
+      {validationError && (
+        <p id="landing-page-url-error" role="alert" className="text-sm text-red-400 mt-2 text-left">
+          {validationError}
+        </p>
+      )}
     </form>
   );
 };

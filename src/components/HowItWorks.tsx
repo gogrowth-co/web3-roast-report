@@ -34,6 +34,7 @@ const HowItWorks = () => {
         "Written recommendations"
       ],
       highlighted: true,
+      promo: "Beta promo: first 100 Expert Video Roasts 50% off",
       buttonText: "Get Expert Analysis"
     }
   ];
@@ -64,6 +65,12 @@ const HowItWorks = () => {
                 <div className="mt-4">
                   <span className="text-3xl font-bold">{plan.price}</span>
                 </div>
+                {plan.promo && (
+                  <p className="mt-2 inline-flex items-center text-sm text-web3-orange font-medium">
+                    <span className="mr-2 bg-web3-orange w-2 h-2 rounded-full"></span>
+                    {plan.promo}
+                  </p>
+                )}
               </CardHeader>
               <CardContent>
                 <ul className="space-y-3">

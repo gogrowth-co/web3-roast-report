@@ -1,40 +1,34 @@
-
 import React from 'react';
-import { Badge } from "@/components/ui/badge";
-import { ArrowRight } from 'lucide-react';
 import UrlForm from './UrlForm';
+
+// Uniswap scored 90 and still got specific feedback: the sample shows what a
+// report looks like even for a strong page.
+const SAMPLE_REPORT_URL = 'https://roast.mangabeira.net/share/aILvm3a5p-';
 
 const HeroSection = () => {
   return (
-    <section id="hero-section" className="pt-32 pb-16 sm:pt-40 sm:pb-20 overflow-hidden relative">
-
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-        <Badge variant="outline" className="bg-web3-light-gray border-web3-purple px-4 py-1 mb-8 inline-flex items-center">
-          <span className="mr-1 bg-web3-purple w-2 h-2 rounded-full"></span>
-          <span>Beta Launch Promo: First 100 Expert Video Roasts 50% OFF</span>
-        </Badge>
-        
-        <h1 className="text-4xl sm:text-5xl md:text-6xl font-extrabold mb-6 leading-tight">
-          Brutally Honest <span className="gradient-text">Roasts</span> <br className="hidden sm:block" />
-          For Your <span className="gradient-text">Web3</span> Landing Page
+    <section id="hero-section" className="pt-24 pb-12 sm:pt-32 sm:pb-16 overflow-hidden relative">
+      <div className="max-w-[640px] mx-auto px-5 sm:px-6 text-left sm:text-center">
+        <h1 className="text-[36px] sm:text-5xl md:text-[56px] font-extrabold mb-4 sm:mb-5 leading-[1.1] tracking-tight">
+          Get a free <span className="gradient-text">Web3</span> landing page review
         </h1>
-        
-        <p className="text-xl text-gray-300 max-w-3xl mx-auto mb-10">
-          Paste your URL for a free AI review of your Web3 landing page. You’ll get a full-page screenshot and specific feedback on your messaging, trust signals, and calls to action.
+
+        <p className="text-base sm:text-lg text-gray-300 mb-6 sm:mb-8">
+          Paste your URL to get an AI audit with a full-page screenshot and specific feedback on your messaging, trust signals, and calls to action.
         </p>
-        
+
         <UrlForm />
 
-        <div className="mt-12 flex flex-wrap justify-center gap-x-12 gap-y-6">
-          <div className="flex items-center">
-            <ArrowRight size={20} className="text-web3-purple mr-2" />
-            <span className="text-gray-300">Web3-Specific Analysis</span>
-          </div>
-          <div className="flex items-center">
-            <ArrowRight size={20} className="text-web3-purple mr-2" />
-            <span className="text-gray-300">Actionable Recommendations</span>
-          </div>
-        </div>
+        <p className="mt-4 text-sm">
+          <a
+            href={SAMPLE_REPORT_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-gray-300 underline underline-offset-4 hover:text-white transition"
+          >
+            See a sample report
+          </a>
+        </p>
       </div>
     </section>
   );

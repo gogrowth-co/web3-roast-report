@@ -3,7 +3,6 @@ import React, { useState, useEffect } from 'react';
 import { Button } from "@/components/ui/button";
 import { cn } from '@/lib/utils';
 import { useSession } from '@/hooks/useSession';
-import { LogIn } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 const Header = () => {
@@ -23,13 +22,6 @@ const Header = () => {
       window.removeEventListener('scroll', handleScroll);
     };
   }, [scrolled]);
-
-  const scrollToUrlForm = () => {
-    const urlFormElement = document.getElementById('hero-section');
-    if (urlFormElement) {
-      urlFormElement.scrollIntoView({ behavior: 'smooth' });
-    }
-  };
 
   return (
     <header
@@ -56,22 +48,12 @@ const Header = () => {
         </div>
 
         <div>
-          {/* Button placeholder to prevent layout shift during loading */}
-          {loading ? (
-            <div className="w-[105px] h-10"></div>
-          ) : session ? (
+          {/* The hero form is the only call to action for visitors; signed-in users get the dashboard. */}
+          {loading ? null : session ? (
             <Button variant="default" className="bg-web3-orange hover:bg-web3-orange/90 text-web3-dark" asChild>
               <Link to="/dashboard">Dashboard</Link>
             </Button>
-          ) : (
-            <Button 
-              variant="default" 
-              className="bg-web3-orange hover:bg-web3-orange/90 text-web3-dark"
-              onClick={scrollToUrlForm}
-            >
-              Roast It
-            </Button>
-          )}
+          ) : null}
         </div>
       </div>
     </header>
