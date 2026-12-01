@@ -323,6 +323,7 @@ const Results = () => {
             <ScreenshotSection screenshotUrl={roast.screenshot_url} />
             
             {/* Upgrade CTA - Mobile */}
+            {!locked && (
             <div id="pro-roast-offer-mobile">
               <Button
                 className="w-full group relative overflow-hidden"
@@ -341,6 +342,7 @@ const Results = () => {
                 A 20-minute video walkthrough I record myself. No account needed.
               </p>
             </div>
+            )}
 
             {/* Category Breakdown and Next Steps - Mobile */}
             <ScoreSummary 
@@ -410,6 +412,7 @@ const Results = () => {
             />
 
             {/* Upgrade CTA - Desktop only (in sidebar) */}
+            {!locked && (
             <div id="pro-roast-offer">
               <Button
                 className="w-full group relative overflow-hidden"
@@ -428,12 +431,13 @@ const Results = () => {
                 A 20-minute video walkthrough I record myself. No account needed.
               </p>
             </div>
+            )}
             
           </div>
         </div>
 
         <div className="mt-8">
-          <GrowthAuditBridge />
+          {!locked && <GrowthAuditBridge />}
         </div>
 
         <div className="mt-10 text-center text-gray-500 text-sm">
@@ -441,7 +445,10 @@ const Results = () => {
         </div>
       </div>
 
-      <UpgradeBanner onUpgrade={handleUpgradeClick} isUpgrading={isUpgrading} />
+      {/* One ask at a time: a visitor who has not given an email sees only the
+          free-report form; the Pro Roast and Growth Audit offers appear once
+          the report is unlocked. */}
+      {!locked && <UpgradeBanner onUpgrade={handleUpgradeClick} isUpgrading={isUpgrading} />}
     </div>
   );
 };
