@@ -146,6 +146,34 @@ export function noClearly(t: unknown): string {
     .replace(/\b(?:very |more |most )?clearly\s+/gi, "").replace(/,?\s*\bclearly\b/gi, "").trim();
 }
 
+// Leftover markup on the page (gotoworld.today's "<Cite refs=...>" tags,
+// 2026-12-01): the fix is to delete it, not new copy the model writes.
+const MARKUP = /<\/?[A-Za-z][^>]*>|\{\{[^}]*\}\}|\bturn\d+search\d+\b|lorem ipsum/i;
+const DELETE_IT = "Delete it. Nothing goes in its place.";
+
+// The full report has no retry: rewrite the common generic opener
+// ("Consider removing X" -> "Remove X") instead of shipping it.
+const E_STEMS = new Set(["remov", "us", "minimiz", "mov", "replac", "reduc", "sav", "mak", "creat", "updat", "includ", "combin", "chang", "plac", "us", "shar", "describ", "defin", "writ", "giv", "prioritiz", "rephras", "renam", "relocat", "simplif"]);
+const base = (ing: string) => {
+  let st = ing.slice(0, -3).toLowerCase();
+  if (E_STEMS.has(st)) return st === "simplif" ? "simplify" : st + "e";
+  if (st.length > 3 && /([bdgmnprt])\1$/.test(st)) st = st.slice(0, -1);
+  return st;
+};
+function deBan(t: string): string {
+  return t.replace(/\b([Cc])onsider (\w+ing)\b(?:( or | and )(\w+ing)\b)?/g, (_m, c: string, v1: string, j?: string, v2?: string) => {
+    const first = base(v1);
+    const out = (c === "C" ? first.charAt(0).toUpperCase() + first.slice(1) : first) + (v2 ? `${j}${base(v2)}` : "");
+    return out;
+  });
+}
+
+// deno-lint-ignore no-explicit-any
+export function pasteText(f: any): string {
+  if (MARKUP.test(String(f?.onPage ?? ""))) return DELETE_IT;
+  return deBan(noClearly(f?.replaceWith));
+}
+
 export function plain(t: unknown): string {
   const text = noClearly(String(t ?? "").replace(/\s*\[rotating word, also:[^\]]*\]/g, "").replace(/\s+—\s+|—/g, ", "));
   // Split only at a stop followed by a space: "99.26%" stays whole.
@@ -220,11 +248,13 @@ export async function generateFreeReport(url: string, screenshotUrl: string | nu
   });
   const topFixes = (Array.isArray(r?.topFixes) ? r.topFixes : []).filter((f: any) => !isCounterArtifact(f)).slice(0, 3).map((f: any) => ({
     title: plain(f?.title), onPage: plain(f?.onPage).replace(/^(Main Headline \(H1\)|Sub-headlines|Page Title|Meta Description|CTA Buttons):\s*/i, ""), onPageType: String(f?.onPageType ?? "copy"),
-    replaceWith: noClearly(f?.replaceWith), where: String(f?.where ?? ""), effort: String(f?.effort ?? ""), why: plain(f?.why),
+    replaceWith: pasteText(f), where: String(f?.where ?? ""), effort: String(f?.effort ?? ""), why: plain(f?.why),
   }));
   return {
     reportVersion: 2,
     stage: "free",
+    // Why the free call was sent back, if it was (it costs ~8 s).
+    freeRetry: problems,
     fullPending: true,
     screenshotBlocked: r?.screenshotBlocked === true,
     isWeb3: r?.isWeb3 !== false,
@@ -253,10 +283,10 @@ export function mergeFull(free: any, full: any): any {
     return typeof d === "string" && d.trim() ? { ...f, feedback: plain(d) } : f;
   });
   const fixMap = (Array.isArray(full?.fixMap) ? full.fixMap : []).map((f: any) => ({
-    issue: plain(f?.issue), severity: sev(f?.severity),
-    suggestedFix: `${noClearly(f?.replaceWith)}${f?.where ? ` (${f.where})` : ""}`,
+    issue: deBan(plain(f?.issue)), severity: sev(f?.severity),
+    suggestedFix: `${pasteText(f)}${f?.where ? ` (${f.where})` : ""}`,
     onPage: plain(f?.onPage), onPageType: String(f?.onPageType ?? "copy"),
-    replaceWith: noClearly(f?.replaceWith), where: String(f?.where ?? ""), effort: String(f?.effort ?? ""), why: plain(f?.why),
+    replaceWith: pasteText(f), where: String(f?.where ?? ""), effort: String(f?.effort ?? ""), why: plain(f?.why),
   })).filter((f: any) => f.issue && f.replaceWith && !isCounterArtifact(f))
     // gotoworld.today (an immigration blog, 2026-12-01): the full report still
     // asked for TVL, wallets and a "new Web3 page". Not this founder's page.
