@@ -30,7 +30,7 @@ const LENS = `How a first-time visitor reads a Web3 page (check every one agains
 9. Audience words: speak to one reader (traders, LPs, builders, institutions) in their vocabulary.
 
 Our scanner captures the page the moment it loads. Animated counters can show 0, "$0.00M" or "[animated number]", and rotating headline words run together ("TradingHedgingEarning"). That is our capture, not what a visitor sees: never call those numbers broken or the headline a word cloud. Judge the words and numbers a visitor would see once the page settles.
-A headline word marked "[rotating word, also: X / Y]" cycles on the page: the visitor sees one word at a time. Quote the headline with the first word only ("Liquid staking with stETH"), never the words together.`;
+A headline word marked "[rotating word, also: X / Y]" cycles on the page: the visitor sees one word at a time. Quote the headline with the first word only ("Liquid staking with stETH"), never the words together, and never raise the rotation itself as an issue.`;
 
 const FIX_RULES = `Rules for every fix:
 - "onPage" quotes what is on the page NOW: the exact copy from the scraped text or screenshot (onPageType "copy"), a precise description of the element (onPageType "visual"), or "Nothing: the page has no ..." (onPageType "missing").
@@ -49,6 +49,7 @@ const STYLE = `How to write (every verdict, diagnosis, why and summary):
 - No marketing jargon: say "the top of your page" not "above the fold", "button" not "CTA", "who it's for" not "target audience" or "ICP", "proof" not "social proof".
 - No lessons or textbook lines ("A strong hero section clearly states...", "Good messaging avoids..."). Give the finding, not the theory.
 - When something works, say so in a few words and move on.
+- Never write "clearly" ("clearly states", "clearly shows"): say "says" or "shows".
 Example: "Your headline 'Trade without limits' doesn't say what this is. A visitor has to scroll to find out it's a DEX on Base. The $40M volume line is great proof, but it sits too low to be seen first."`;
 
 const SCORE_BANDS = `Section scores, same scale every time: 0-30 broken or missing, 31-50 weak, 51-70 works with gaps, 71-85 good, 86-100 hard to improve. A visitor who cannot tell what it is caps Hero Section and Messaging Clarity at 40.`;
@@ -126,6 +127,7 @@ export function isCounterArtifact(f: any): boolean {
   const on = String(f?.onPage ?? "");
   const head = `${f?.title ?? ""} ${f?.issue ?? ""}`;
   return /\[animated number\]|\$\s?0(?:\.0+)?\s?[KMB]\b|\b0\.00\b/.test(on)
+    || /rotat(?:ing|es|ion)\b|cycling (?:word|headline)/i.test(head)
     || /animated (numbers|counters|stats)|broken (proof|numbers|counters|stats)|numbers? (appear|look|are) (broken|incomplete|zero)/i.test(head);
 }
 
@@ -133,7 +135,11 @@ export function isCounterArtifact(f: any): boolean {
 // clearly states..."): the finding is the value, the theory is noise.
 const LECTURE = /^(?:A (?:strong|good|great|clear|effective)|Good|Great|Effective|Strong|Clear|The best|Best practice)\b[^.!?]*\b(?:should|clearly|is|are|offers|includes|guides|avoids|builds|uses|has)\b/;
 export function plain(t: unknown): string {
-  const text = String(t ?? "").replace(/\s*\[rotating word, also:[^\]]*\]/g, "").replace(/\s+—\s+|—/g, ", ").trim();
+  const text = String(t ?? "").replace(/\s*\[rotating word, also:[^\]]*\]/g, "").replace(/\s+—\s+|—/g, ", ")
+    // "clearly states" reads like a grader (Gabriel 2026-12-01).
+    .replace(/\bclearly (state|say|communicate|articulate)(s?)\b/gi, (_m, _v, s3) => (s3 ? "says" : "say"))
+    .replace(/\bclearly (state|say|communicate|articulate)d\b/gi, "said")
+    .replace(/\b(?:very |more |most )?clearly\s+/gi, "").replace(/,?\s*\bclearly\b/gi, "").trim();
   // Split only at a stop followed by a space: "99.26%" stays whole.
   const sentences = text.split(/(?<=[.!?])\s+/);
   return sentences.filter((x, i) => i === 0 || !LECTURE.test(x.trim())).join(" ").trim();
@@ -152,7 +158,7 @@ export function checkFixes(fixes: any[], pageText: string, soft: string[] = []):
     if (rw.trim().length < 12) problems.push(`${n}: "replaceWith" is not finished text ready to paste`);
     // "$0.00M Total Value Locked": our capture caught an animated counter at
     // zero (pendle.finance, 2026-12-01). Not a finding.
-    if (isCounterArtifact(f)) problems.push(`${n}: quotes a counter showing zero; that is our scanner catching an animation at load, not what visitors see. Drop this fix and pick another`);
+    if (isCounterArtifact(f)) problems.push(`${n}: is about an animation our scanner caught (a counter at zero or a rotating headline word), not a problem visitors have. Drop this fix and pick another`);
     // Soft: a retry cost 7 s on lido.fi and kept the placeholder; mergeFull
     // fills it from the full report instead.
     if (/\[[^\]]*audit[^\]]*\]/i.test(rw) && /audit/i.test(pageText)) soft.push(`${n}: "replaceWith" has an auditor placeholder, but the page already shows audits; use the names on the page or say which section to move them up from`);
@@ -205,7 +211,7 @@ export async function generateFreeReport(url: string, screenshotUrl: string | nu
     return { category: s.name, severity: sev(x.severity), feedback: verdict, verdict, quickWin: typeof x.quickWin === "string" ? plain(x.quickWin) : undefined };
   });
   const topFixes = (Array.isArray(r?.topFixes) ? r.topFixes : []).filter((f: any) => !isCounterArtifact(f)).slice(0, 3).map((f: any) => ({
-    title: String(f?.title ?? ""), onPage: plain(f?.onPage).replace(/^(Main Headline \(H1\)|Sub-headlines|Page Title|Meta Description|CTA Buttons):\s*/i, ""), onPageType: String(f?.onPageType ?? "copy"),
+    title: plain(f?.title), onPage: plain(f?.onPage).replace(/^(Main Headline \(H1\)|Sub-headlines|Page Title|Meta Description|CTA Buttons):\s*/i, ""), onPageType: String(f?.onPageType ?? "copy"),
     replaceWith: String(f?.replaceWith ?? ""), where: String(f?.where ?? ""), effort: String(f?.effort ?? ""), why: plain(f?.why),
   }));
   return {
@@ -239,7 +245,7 @@ export function mergeFull(free: any, full: any): any {
     return typeof d === "string" && d.trim() ? { ...f, feedback: plain(d) } : f;
   });
   const fixMap = (Array.isArray(full?.fixMap) ? full.fixMap : []).map((f: any) => ({
-    issue: String(f?.issue ?? ""), severity: sev(f?.severity),
+    issue: plain(f?.issue), severity: sev(f?.severity),
     suggestedFix: `${String(f?.replaceWith ?? "")}${f?.where ? ` (${f.where})` : ""}`,
     onPage: plain(f?.onPage), onPageType: String(f?.onPageType ?? "copy"),
     replaceWith: String(f?.replaceWith ?? ""), where: String(f?.where ?? ""), effort: String(f?.effort ?? ""), why: plain(f?.why),
