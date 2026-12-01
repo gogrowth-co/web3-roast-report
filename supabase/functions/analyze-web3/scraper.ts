@@ -158,7 +158,8 @@ async function scrapeViaRawFetch(url: string): Promise<ScrapedContent> {
 
     if (!response.ok) {
       console.error("Raw-fetch scrape failed:", response.status);
-      return createEmptyResult();
+      // 403/429/503 to a scanner are how bot walls answer without a page.
+      return { ...createEmptyResult(), blocked: [401, 403, 429, 503].includes(response.status) };
     }
 
     const html = await response.text();

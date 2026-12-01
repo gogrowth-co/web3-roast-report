@@ -9,6 +9,9 @@ import { generateWebsiteAnalysis, validateAnalysis } from "./openai.ts";
 import { scrapeWebsiteContent } from "./scraper.ts";
 import { fetchEnrichment } from "./enrichment.ts";
 
+// The one failure the founder can act on; Results.tsx shows it as written.
+const BOT_CHECK = "Our scanner could not see your page: a bot check (CAPTCHA) or an error page blocked it. Try again in a few minutes.";
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders })
@@ -315,8 +318,10 @@ serve(async (req) => {
       // Both scanners shown a bot check: there is nothing of the site to
       // judge. Fail with a clear reason instead of grading the CAPTCHA
       // (gotoworld.today scored 0/100 that way on 2026-12-01).
-      if (scrapedContent.blocked && !finalScreenshotUrl) {
-        throw new Error("Your site showed our scanner a bot check (CAPTCHA), so we could not see the page. Try again in a few minutes.");
+      // No page text we can trust (walled, or nothing came back).
+      const noText = !!scrapedContent.blocked || !scrapedContent.success || scrapedContent.visibleText.length < 50;
+      if (noText && !finalScreenshotUrl) {
+        throw new Error(BOT_CHECK);
       }
 
       const aiKeys = { geminiApiKey, geminiApiKey2, openRouterApiKey };
@@ -328,8 +333,8 @@ serve(async (req) => {
       // verified picture and judge again, or drop the picture.
       if (analysis.screenshotBlocked) {
         console.warn("AI reports the screenshot is a bot check");
-        if (scrapedContent.blocked) {
-          throw new Error("Your site showed our scanner a bot check (CAPTCHA), so we could not see the page. Try again in a few minutes.");
+        if (noText) {
+          throw new Error(BOT_CHECK);
         }
         screenshotUrl = null;
         if (scrapedContent.screenshotUrl) {
@@ -351,6 +356,7 @@ serve(async (req) => {
         }
         analysis = await generateWebsiteAnalysis(roast.url, screenshotUrl, aiKeys, scrapedContent, enrichment);
         if (analysis.screenshotBlocked && screenshotUrl) {
+          if (noText) throw new Error(BOT_CHECK);
           screenshotUrl = null;
           analysis = await generateWebsiteAnalysis(roast.url, null, aiKeys, scrapedContent, enrichment);
         }
