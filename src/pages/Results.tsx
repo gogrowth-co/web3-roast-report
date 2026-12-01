@@ -102,7 +102,9 @@ const Results = () => {
     }
   }, [roast]);
 
-  if (isLoading || (roast && roast.status === 'pending')) {
+  // 'processing' is the normal 30-60 s run, not a stuck state: show the same
+  // progress copy as 'pending' instead of the generic "finalize" fallback.
+  if (isLoading || (roast && (roast.status === 'pending' || roast.status === 'processing'))) {
     const getLoadingState = () => {
       if (!roast) return { 
         message: "Initializing analysis...", 
@@ -117,7 +119,7 @@ const Results = () => {
       }
       
       return {
-        message: "AI is analyzing your project...",
+        message: "Analyzing your page...",
         description: "This usually takes about 30-60 seconds"
       };
     };

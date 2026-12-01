@@ -153,7 +153,13 @@ export const useRoastStatus = (roastId: string) => {
 
       throw new Error("Roast not found");
     },
-    refetchInterval: 3000, // Poll every 3 seconds for faster updates
+    // Poll every 3 seconds until the report is complete (it never changes
+    // after that). 'failed' keeps polling so a Retry is picked up.
+    refetchInterval: (query) =>
+      (query.state.data as { status?: string } | undefined)?.status === 'completed' ? false : 3000,
+    // Keep polling when the visitor switches tabs during the run, so the
+    // report is ready when they come back.
+    refetchIntervalInBackground: true,
   });
 
   // A run the edge runtime killed stays on 'processing'. analyze-web3
