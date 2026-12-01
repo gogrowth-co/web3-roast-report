@@ -7,6 +7,7 @@ import ScreenshotSection from '@/components/results/ScreenshotSection';
 import FeedbackSection from '@/components/results/FeedbackSection';
 import TopFixes from '@/components/results/TopFixes';
 import ScoreSummary from '@/components/results/ScoreSummary';
+import { performanceSummary } from '@/lib/performanceSummary';
 import UpgradeBanner from '@/components/results/UpgradeBanner';
 import GrowthAuditBridge from '@/components/results/GrowthAuditBridge';
 import SignupOverlay from '@/components/results/SignupOverlay';
@@ -256,6 +257,7 @@ const Results = () => {
       rawAnalysis: analysis.rawAnalysis,
       topFixes: analysis.topFixes,
       fiveSecond: analysis.fiveSecond,
+      overview: analysis.overview,
       fullPending: analysis.fullPending === true
     };
 
@@ -316,16 +318,7 @@ const Results = () => {
               <CardContent>
                 <ScoreCircle score={analysis.score} id="mobile" />
                 <p className="text-base text-gray-200 mt-6">
-                  {(() => {
-                    const sortedCategories = Object.entries(analysis.categories).sort((a, b) => b[1] - a[1]);
-                    const topCategory = sortedCategories[0];
-                    const weakestCategory = sortedCategories[sortedCategories.length - 1];
-                    let performanceLevel = "needs significant improvement";
-                    if (analysis.score >= 80) performanceLevel = "performs strongly";
-                    else if (analysis.score >= 60) performanceLevel = "shows promise but needs refinement";
-                    else if (analysis.score >= 40) performanceLevel = "needs targeted improvements";
-                    return `Your Web3 landing page ${performanceLevel} with an overall score of ${analysis.score}. Your strongest area is ${topCategory?.[0]} where your clear ${topCategory?.[0].toLowerCase()} helps build credibility. However, your ${weakestCategory?.[0]} could be holding you back - consider addressing this first for quick wins. Focus on making your value proposition immediately clear to visitors who may not be familiar with your specific Web3 technology.`;
-                  })()}
+                  {performanceSummary(analysis.score, analysis.categories, analysis.overview)}
                 </p>
               </CardContent>
             </Card>
@@ -362,6 +355,7 @@ const Results = () => {
               summary={analysis.summary}
               rawAnalysis={analysis.rawAnalysis}
               fullPending={analysis.fullPending}
+              overview={analysis.overview}
               isAnonymous={locked}
               user={user}
               onSignUp={handleSignUp}
@@ -422,6 +416,7 @@ const Results = () => {
               summary={analysis.summary}
               rawAnalysis={analysis.rawAnalysis}
               fullPending={analysis.fullPending}
+              overview={analysis.overview}
               isAnonymous={locked}
               user={user}
               onSignUp={handleSignUp}

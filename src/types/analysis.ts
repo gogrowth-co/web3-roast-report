@@ -93,6 +93,8 @@ export interface AIAnalysis {
   // Report v2: shown first in the free report.
   topFixes?: TopFix[];
   fiveSecond?: FiveSecondRead | null;
+  // Two sentences under the score, written for this page.
+  overview?: string;
   // True between the free report landing and the full report landing.
   fullPending?: boolean;
   

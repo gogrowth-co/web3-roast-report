@@ -18,14 +18,15 @@ const GrowthAuditBridge = () => {
         </div>
         <div>
           <p className="text-xs uppercase tracking-wide text-web3-purple font-semibold mb-1">
-            Beyond the AI scan
+            Want a hand with it?
           </p>
           <p className="text-white font-semibold">
-            Want a human growth expert on this, not just an automated score?
+            Want a growth expert to help you ship these fixes?
           </p>
           <p className="text-gray-400 text-sm mt-1">
-            The Web3 Growth Audit goes deeper: on-chain data, community health, and a
-            prioritized action plan built by someone who's shipped Web3 growth before.
+            Follow this report and you'll get quick wins. If you'd like help putting it in
+            place, or a plan for what comes next, the Web3 Growth Audit is me working on
+            your growth with you: page, on-chain data, community and a step-by-step plan.
           </p>
         </div>
       </div>
@@ -35,7 +36,7 @@ const GrowthAuditBridge = () => {
         rel="noopener noreferrer"
         className="inline-flex items-center gap-1.5 shrink-0 rounded-lg border border-web3-purple/40 px-4 py-2.5 text-sm font-medium text-web3-purple hover:bg-web3-purple/10 transition-colors whitespace-nowrap"
       >
-        See the Growth Audit
+        Get expert help
         <ArrowUpRight className="h-4 w-4" />
       </a>
     </div>

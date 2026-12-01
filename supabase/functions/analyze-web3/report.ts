@@ -29,15 +29,27 @@ const LENS = `How a first-time visitor reads a Web3 page (check every one agains
 8. Attention path: headline, then proof, then CTA, in one line of sight. Airdrop banners, price tickers, cookie walls and side CTAs that compete with the main one lose cold visitors.
 9. Audience words: speak to one reader (traders, LPs, builders, institutions) in their vocabulary.
 
-Our scanner captures the page the moment it loads. Animated counters can show 0, "$0.00M" or "[animated number]", and rotating headline words run together ("TradingHedgingEarning"). That is our capture, not what a visitor sees: never call those numbers broken or the headline a word cloud. Judge the words and numbers a visitor would see once the page settles.`;
+Our scanner captures the page the moment it loads. Animated counters can show 0, "$0.00M" or "[animated number]", and rotating headline words run together ("TradingHedgingEarning"). That is our capture, not what a visitor sees: never call those numbers broken or the headline a word cloud. Judge the words and numbers a visitor would see once the page settles.
+A headline word marked "[rotating word, also: X / Y]" cycles on the page: the visitor sees one word at a time. Quote the headline with the first word only ("Liquid staking with stETH"), never the words together.`;
 
 const FIX_RULES = `Rules for every fix:
 - "onPage" quotes what is on the page NOW: the exact copy from the scraped text or screenshot (onPageType "copy"), a precise description of the element (onPageType "visual"), or "Nothing: the page has no ..." (onPageType "missing").
 - "replaceWith" is the finished thing, ready to paste: the actual headline, subhead, button label, proof line or FAQ answer; for a visual, the exact asset ("Screenshot of the swap box with ETH to USDC filled in"). Never an instruction like "make it clearer".
-- Use only facts that appear on the page or in the verified data. When a fact you need is not there, write a bracketed placeholder ([TVL as of today], [auditor name]). Never invent numbers, auditors, partners or users.
+- Use only facts that appear on the page or in the verified data. Never invent numbers, auditors, partners or users.
+- Before you write a placeholder, look at the whole page and the screenshot: if the fact is anywhere on the page (auditor names or logos, partners, numbers, years live), use the real thing and say where to move it from ("Move the auditor names from your 'Secure and battle tested' section up under the TVL"). A bracketed placeholder ([TVL as of today]) is only for a fact the page does not have at all.
 - Banned in replaceWith and quickWin: "clearly state", "benefit-driven", "compelling", "consider", "optimize", "enhance", "leverage", "improve the", "value proposition", "more engaging", "user-friendly", "seamless".
 - "effort" is honest: "5 min" (copy swap), "1 hour" (new section, real numbers), "1 day" (new asset, page change).
 - Write to the founder in plain words. No em dashes.`;
+
+// How every sentence reads (Gabriel 2026-12-01: the findings read like a
+// textbook; write like a person).
+const STYLE = `How to write (every verdict, diagnosis, why and summary):
+- Talk to the founder like a friend who knows conversion: "you" and "your", short sentences (max 20 words), everyday words.
+- Say what a visitor sees, what they think, and what it costs you. Quote the page.
+- No marketing jargon: say "the top of your page" not "above the fold", "button" not "CTA", "who it's for" not "target audience" or "ICP", "proof" not "social proof".
+- No lessons or textbook lines ("A strong hero section clearly states...", "Good messaging avoids..."). Give the finding, not the theory.
+- When something works, say so in a few words and move on.
+Example: "Your headline 'Trade without limits' doesn't say what this is. A visitor has to scroll to find out it's a DEX on Base. The $40M volume line is great proof, but it sits too low to be seen first."`;
 
 const SCORE_BANDS = `Section scores, same scale every time: 0-30 broken or missing, 31-50 weak, 51-70 works with gaps, 71-85 good, 86-100 hard to improve. A visitor who cannot tell what it is caps Hero Section and Messaging Clarity at 40.`;
 
@@ -50,12 +62,15 @@ ${FIX_RULES}
 
 ${SCORE_BANDS}
 
+${STYLE}
+
 The page is the founder's site, not our scanner's view of it: if the screenshot is a CAPTCHA, bot check or error page, set "screenshotBlocked": true, never critique the CAPTCHA, and judge from the scraped text alone. If the page is not a Web3 project at all, set "isWeb3": false and still audit it for its own goal.
 
 Return valid JSON only:
 {
   "screenshotBlocked": false,
   "isWeb3": true,
+  "summary": "2 short sentences to the founder: what already works, and the one thing to fix first. Max 40 words.",
   "fiveSecond": {
     "readsAs": "What a first-time visitor would say this is after 5 seconds, in their own words (max 20 words), or 'Unclear'",
     "pass": true,
@@ -65,7 +80,7 @@ Return valid JSON only:
     { "title": "The problem in max 8 words", "onPage": "...", "onPageType": "copy|visual|missing", "replaceWith": "...", "where": "Exactly where it goes (e.g. hero headline, under the Launch App button)", "effort": "5 min|1 hour|1 day", "why": "What the visitor gains, one sentence" }
   ],
   "sections": {
-${SECTIONS.map((s) => `    "${s.key}": { "score": 0, "severity": "high|medium|low", "verdict": "One sentence on what is wrong or right here, quoting the page", "quickWin": "Max 20 words: change \\"<what is there>\\" to \\"<new text>\\", or add \\"<exact text>\\" <where>" }`).join(",\n")}
+${SECTIONS.map((s) => `    "${s.key}": { "score": 0, "severity": "high|medium|low", "verdict": "One or two short sentences on what is wrong or right here, quoting the page", "quickWin": "Max 20 words: change \\"<what is there>\\" to \\"<new text>\\", or add \\"<exact text>\\" <where>" }`).join(",\n")}
   }
 }
 Exactly 3 topFixes, ranked by impact on a first-time visitor divided by effort. If the five-second test fails, fix 1 is the hero headline.
@@ -80,10 +95,12 @@ ${LENS}
 
 ${FIX_RULES}
 
+${STYLE}
+
 Return valid JSON only:
 {
   "sections": {
-${SECTIONS.map((s) => `    "${s.key}": { "diagnosis": "3-5 sentences: what a first-time visitor sees here, quoting the page, why it costs conversions, and what good looks like for this project" }`).join(",\n")}
+${SECTIONS.map((s) => `    "${s.key}": { "diagnosis": "2-4 short sentences: what a first-time visitor sees here, quoting the page, what they think, and what it costs you. Max 70 words." }`).join(",\n")}
   },
   "fixMap": [
     { "issue": "The problem in one line", "severity": "high|medium|low", "onPage": "...", "onPageType": "copy|visual|missing", "replaceWith": "...", "where": "...", "effort": "5 min|1 hour|1 day", "why": "One sentence" }
@@ -112,6 +129,16 @@ export function isCounterArtifact(f: any): boolean {
     || /animated (numbers|counters|stats)|broken (proof|numbers|counters|stats)|numbers? (appear|look|are) (broken|incomplete|zero)/i.test(head);
 }
 
+// Lecture lines the model still adds at the end ("A strong hero section
+// clearly states..."): the finding is the value, the theory is noise.
+const LECTURE = /^(?:A (?:strong|good|great|clear|effective)|Good|Great|Effective|Strong|Clear|The best|Best practice)\b[^.!?]*\b(?:should|clearly|is|are|offers|includes|guides|avoids|builds|uses|has)\b/;
+export function plain(t: unknown): string {
+  const text = String(t ?? "").replace(/\s*\[rotating word, also:[^\]]*\]/g, "").replace(/\s+—\s+|—/g, ", ").trim();
+  const sentences = text.match(/[^.!?]+[.!?]+(?:\s|$)|[^.!?]+$/g) ?? [text];
+  const kept = sentences.filter((x, i) => i === 0 || !LECTURE.test(x.trim()));
+  return kept.join("").trim();
+}
+
 const norm = (t: string) => t.toLowerCase().replace(/[“”"'‘’`]/g, "").replace(/\s+/g, " ").trim();
 
 // deno-lint-ignore no-explicit-any
@@ -126,6 +153,7 @@ export function checkFixes(fixes: any[], pageText: string, soft: string[] = []):
     // "$0.00M Total Value Locked": our capture caught an animated counter at
     // zero (pendle.finance, 2026-12-01). Not a finding.
     if (isCounterArtifact(f)) problems.push(`${n}: quotes a counter showing zero; that is our scanner catching an animation at load, not what visitors see. Drop this fix and pick another`);
+    if (/\[[^\]]*audit[^\]]*\]/i.test(rw) && /audit/i.test(pageText)) problems.push(`${n}: "replaceWith" has an auditor placeholder, but the page already shows audits; use the names on the page or say which section to move them up from`);
     if (BANNED.test(rw)) problems.push(`${n}: "replaceWith" uses a banned generic phrase ("${rw.match(BANNED)?.[0]}"); write the actual text`);
     if (f?.onPageType === "copy" && page.length > 200) {
       const q = norm(String(f.onPage ?? "")).slice(0, 40);
@@ -171,11 +199,12 @@ export async function generateFreeReport(url: string, screenshotUrl: string | nu
     const score = clampScore(x.score);
     categoryScores[s.name] = score;
     weighted += score * s.weight;
-    return { category: s.name, severity: sev(x.severity), feedback: String(x.verdict ?? ""), verdict: String(x.verdict ?? ""), quickWin: typeof x.quickWin === "string" ? x.quickWin : undefined };
+    const verdict = plain(x.verdict);
+    return { category: s.name, severity: sev(x.severity), feedback: verdict, verdict, quickWin: typeof x.quickWin === "string" ? plain(x.quickWin) : undefined };
   });
   const topFixes = (Array.isArray(r?.topFixes) ? r.topFixes : []).filter((f: any) => !isCounterArtifact(f)).slice(0, 3).map((f: any) => ({
-    title: String(f?.title ?? ""), onPage: String(f?.onPage ?? "").replace(/^(Main Headline \(H1\)|Sub-headlines|Page Title|Meta Description|CTA Buttons):\s*/i, ""), onPageType: String(f?.onPageType ?? "copy"),
-    replaceWith: String(f?.replaceWith ?? ""), where: String(f?.where ?? ""), effort: String(f?.effort ?? ""), why: String(f?.why ?? ""),
+    title: String(f?.title ?? ""), onPage: plain(f?.onPage).replace(/^(Main Headline \(H1\)|Sub-headlines|Page Title|Meta Description|CTA Buttons):\s*/i, ""), onPageType: String(f?.onPageType ?? "copy"),
+    replaceWith: String(f?.replaceWith ?? ""), where: String(f?.where ?? ""), effort: String(f?.effort ?? ""), why: plain(f?.why),
   }));
   return {
     reportVersion: 2,
@@ -184,6 +213,7 @@ export async function generateFreeReport(url: string, screenshotUrl: string | nu
     screenshotBlocked: r?.screenshotBlocked === true,
     isWeb3: r?.isWeb3 !== false,
     fiveSecond: r?.fiveSecond ?? null,
+    overview: typeof r?.summary === "string" ? plain(r.summary) : "",
     topFixes,
     overallScore: Math.round(weighted / 100),
     categoryScores,
@@ -204,13 +234,13 @@ export function mergeFull(free: any, full: any): any {
   const feedback = (free.feedback ?? []).map((f: any) => {
     const s = SECTIONS.find((x) => x.name === f.category);
     const d = s ? sections[s.key]?.diagnosis : undefined;
-    return typeof d === "string" && d.trim() ? { ...f, feedback: d } : f;
+    return typeof d === "string" && d.trim() ? { ...f, feedback: plain(d) } : f;
   });
   const fixMap = (Array.isArray(full?.fixMap) ? full.fixMap : []).map((f: any) => ({
     issue: String(f?.issue ?? ""), severity: sev(f?.severity),
     suggestedFix: `${String(f?.replaceWith ?? "")}${f?.where ? ` (${f.where})` : ""}`,
-    onPage: String(f?.onPage ?? ""), onPageType: String(f?.onPageType ?? "copy"),
-    replaceWith: String(f?.replaceWith ?? ""), where: String(f?.where ?? ""), effort: String(f?.effort ?? ""), why: String(f?.why ?? ""),
+    onPage: plain(f?.onPage), onPageType: String(f?.onPageType ?? "copy"),
+    replaceWith: String(f?.replaceWith ?? ""), where: String(f?.where ?? ""), effort: String(f?.effort ?? ""), why: plain(f?.why),
   })).filter((f: any) => f.issue && f.replaceWith && !isCounterArtifact(f));
   return {
     ...free,

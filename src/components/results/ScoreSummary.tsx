@@ -6,6 +6,7 @@ import { AlertCircle, CheckCircle2, AlertTriangle } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { cn } from '@/lib/utils';
 import type { RawWeb3Analysis } from '@/types/analysis';
+import { performanceSummary } from '@/lib/performanceSummary';
 import type { User } from '@supabase/supabase-js';
 
 interface ScoreSummaryProps {
@@ -20,25 +21,10 @@ interface ScoreSummaryProps {
   showOverallPerformance?: boolean;
   // The full report is still being written (report v2, stage 2).
   fullPending?: boolean;
+  overview?: string;
 }
 
-const ScoreSummary = ({ score, categories, summary, rawAnalysis, isAnonymous = false, user = null, onSignUp, onEmailSubmit, showOverallPerformance = true, fullPending = false }: ScoreSummaryProps) => {
-  // Generate performance overview that highlights strengths and weaknesses
-  const getPerformanceSummary = () => {
-    // Find top category and weakest category
-    const sortedCategories = Object.entries(categories).sort((a, b) => b[1] - a[1]);
-    const topCategory = sortedCategories[0];
-    const weakestCategory = sortedCategories[sortedCategories.length - 1];
-    
-    // Generate insights based on overall score
-    let performanceLevel = "needs significant improvement";
-    if (score >= 80) performanceLevel = "performs strongly";
-    else if (score >= 60) performanceLevel = "shows promise but needs refinement";
-    else if (score >= 40) performanceLevel = "needs targeted improvements";
-    
-    return `Your Web3 landing page ${performanceLevel} with an overall score of ${score}. Your strongest area is ${topCategory?.[0]} where your clear ${topCategory?.[0].toLowerCase()} helps build credibility. However, your ${weakestCategory?.[0]} could be holding you back - consider addressing this first for quick wins. Focus on making your value proposition immediately clear to visitors who may not be familiar with your specific Web3 technology.`;
-  };
-
+const ScoreSummary = ({ score, categories, summary, rawAnalysis, isAnonymous = false, user = null, onSignUp, onEmailSubmit, showOverallPerformance = true, fullPending = false, overview }: ScoreSummaryProps) => {
   // Group fix map items by severity
   const getGroupedRecommendations = () => {
     if (!rawAnalysis?.fixMap || rawAnalysis.fixMap.length === 0) {
@@ -66,7 +52,7 @@ const ScoreSummary = ({ score, categories, summary, rawAnalysis, isAnonymous = f
           <CardContent>
             <ScoreCircle score={score} id="summary" />
             <p className="text-base text-gray-200 mt-6">
-              {getPerformanceSummary()}
+              {performanceSummary(score, categories, overview)}
             </p>
           </CardContent>
         </Card>

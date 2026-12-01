@@ -1,6 +1,7 @@
 // Scraper utility to extract text content from websites
 import "https://deno.land/x/xhr@0.1.0/mod.ts";
 import { looksLikeBotWall } from "./botwall.ts";
+import { markRotatingWords } from './rotating.ts';
 
 const MAX_RETRIES = 2;
 const RETRY_DELAY = 2000;
@@ -56,18 +57,22 @@ export interface ScrapedContent {
 // unrendered fetch -- this logic was already fine, the HTML source was the
 // problem. Kept unchanged so both the Firecrawl and fallback paths produce
 // an identically-shaped result.
-function extractFromHtml(html: string): Omit<ScrapedContent, 'success' | 'links'> {
+const textOf = (frag: string) => frag.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+
+function extractFromHtml(rawHtml: string): Omit<ScrapedContent, 'success' | 'links'> {
+  const html = markRotatingWords(rawHtml);
   const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
   const title = titleMatch ? titleMatch[1].trim() : '';
 
   const metaDescMatch = html.match(/<meta\s+name=["']description["']\s+content=["']([^"']+)["']/i);
   const metaDescription = metaDescMatch ? metaDescMatch[1].trim() : '';
 
-  const h1Match = html.match(/<h1[^>]*>([^<]+)<\/h1>/i);
-  const mainHeadline = h1Match ? h1Match[1].trim() : '';
+  // Headings with inner spans (most Web3 heroes) used to read as empty.
+  const h1Match = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
+  const mainHeadline = h1Match ? textOf(h1Match[1]) : '';
 
-  const h2Matches = Array.from(html.matchAll(/<h[23][^>]*>([^<]+)<\/h[23]>/gi));
-  const subHeadlines = h2Matches.map(m => m[1].trim()).filter(h => h.length > 0).slice(0, 5);
+  const h2Matches = Array.from(html.matchAll(/<h([23])[^>]*>([\s\S]*?)<\/h\1>/gi));
+  const subHeadlines = h2Matches.map(m => textOf(m[2])).filter(h => h.length > 0).slice(0, 5);
 
   const buttonMatches = Array.from(html.matchAll(/<button[^>]*>([^<]+)<\/button>/gi));
   const linkMatches = Array.from(html.matchAll(/<a[^>]*class=["'][^"']*(?:btn|button|cta)[^"']*["'][^>]*>([^<]+)<\/a>/gi));
