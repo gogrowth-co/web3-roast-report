@@ -28,6 +28,7 @@ const LENS = `How a first-time visitor reads a Web3 page (check every one agains
 7. Doubts answered above the fold: audited by whom, custodial or not, fees, chains and wallets supported, token or KYC required.
 8. Attention path: headline, then proof, then CTA, in one line of sight. Airdrop banners, price tickers, cookie walls and side CTAs that compete with the main one lose cold visitors.
 9. Audience words: speak to one reader (traders, LPs, builders, institutions) in their vocabulary.
+10. Broken bits visitors can see: raw code or leftover markup in the text (<Cite refs=...>, {{template}} tags, "turn123search4", lorem ipsum, "undefined", "NaN") is fix 1: quote it and say to delete it. It is never proof or credibility.
 
 Our scanner captures the page the moment it loads. Animated counters can show 0, "$0.00M" or "[animated number]", and rotating headline words run together ("TradingHedgingEarning"). That is our capture, not what a visitor sees: never call those numbers broken or the headline a word cloud. Judge the words and numbers a visitor would see once the page settles.
 A headline word marked "[rotating word, also: X / Y]" cycles on the page: the visitor sees one word at a time. Quote the headline with the first word only ("Liquid staking with stETH"), never the words together, and never raise the rotation itself as an issue.`;
@@ -39,6 +40,7 @@ const FIX_RULES = `Rules for every fix:
 - Before you write a placeholder, look at the whole page and the screenshot: if the fact is anywhere on the page (auditor names or logos, partners, numbers, years live), use the real thing and say where to move it from ("Move the auditor names from your 'Secure and battle tested' section up under the TVL"). A bracketed placeholder ([TVL as of today]) is only for a fact the page does not have at all.
 - Banned in replaceWith and quickWin: "clearly state", "benefit-driven", "compelling", "consider", "optimize", "enhance", "leverage", "improve the", "value proposition", "more engaging", "user-friendly", "seamless".
 - "effort" is honest: "5 min" (copy swap), "1 hour" (new section, real numbers), "1 day" (new asset, page change).
+- Write "replaceWith" in the page's own language (a Korean page gets Korean copy); everything else in English.
 - Write to the founder in plain words. No em dashes.`;
 
 // How every sentence reads (Gabriel 2026-12-01: the findings read like a
