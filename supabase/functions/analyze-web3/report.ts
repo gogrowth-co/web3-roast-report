@@ -101,6 +101,17 @@ ${hasShot ? "Use the screenshot for layout and visuals, and the scraped text for
 
 const BANNED = /\b(clearly (state|communicate|explain|articulate)|benefit[- ]driven|compelling|consider (adding|using|including)|optimi[sz]e|enhance|leverage|improve (the|your)|value proposition|more engaging|user[- ]friendly|seamless)\b/i;
 
+// A fix about a counter our capture caught mid-animation ("$0.00M", the
+// [animated number] marker, "animated numbers appear broken"). Seen live
+// 2026-12-01 in the full report of aave.com. Never a real finding.
+// deno-lint-ignore no-explicit-any
+export function isCounterArtifact(f: any): boolean {
+  const on = String(f?.onPage ?? "");
+  const head = `${f?.title ?? ""} ${f?.issue ?? ""}`;
+  return /\[animated number\]|\$\s?0(?:\.0+)?\s?[KMB]\b|\b0\.00\b/.test(on)
+    || /animated (numbers|counters|stats)|broken (proof|numbers|counters|stats)|numbers? (appear|look|are) (broken|incomplete|zero)/i.test(head);
+}
+
 const norm = (t: string) => t.toLowerCase().replace(/[“”"'‘’`]/g, "").replace(/\s+/g, " ").trim();
 
 // deno-lint-ignore no-explicit-any
@@ -114,7 +125,7 @@ export function checkFixes(fixes: any[], pageText: string, soft: string[] = []):
     if (rw.trim().length < 12) problems.push(`${n}: "replaceWith" is not finished text ready to paste`);
     // "$0.00M Total Value Locked": our capture caught an animated counter at
     // zero (pendle.finance, 2026-12-01). Not a finding.
-    if (/\$\s?0(?:\.0+)?\s?[KMB]\b|\b0\.00\b/.test(String(f?.onPage ?? "")) || /broken (proof|numbers|counters|stats)/i.test(String(f?.title ?? ""))) problems.push(`${n}: quotes a counter showing zero; that is our scanner catching an animation at load, not what visitors see. Drop this fix and pick another`);
+    if (isCounterArtifact(f)) problems.push(`${n}: quotes a counter showing zero; that is our scanner catching an animation at load, not what visitors see. Drop this fix and pick another`);
     if (BANNED.test(rw)) problems.push(`${n}: "replaceWith" uses a banned generic phrase ("${rw.match(BANNED)?.[0]}"); write the actual text`);
     if (f?.onPageType === "copy" && page.length > 200) {
       const q = norm(String(f.onPage ?? "")).slice(0, 40);
@@ -162,7 +173,7 @@ export async function generateFreeReport(url: string, screenshotUrl: string | nu
     weighted += score * s.weight;
     return { category: s.name, severity: sev(x.severity), feedback: String(x.verdict ?? ""), verdict: String(x.verdict ?? ""), quickWin: typeof x.quickWin === "string" ? x.quickWin : undefined };
   });
-  const topFixes = (Array.isArray(r?.topFixes) ? r.topFixes : []).slice(0, 3).map((f: any) => ({
+  const topFixes = (Array.isArray(r?.topFixes) ? r.topFixes : []).filter((f: any) => !isCounterArtifact(f)).slice(0, 3).map((f: any) => ({
     title: String(f?.title ?? ""), onPage: String(f?.onPage ?? "").replace(/^(Main Headline \(H1\)|Sub-headlines|Page Title|Meta Description|CTA Buttons):\s*/i, ""), onPageType: String(f?.onPageType ?? "copy"),
     replaceWith: String(f?.replaceWith ?? ""), where: String(f?.where ?? ""), effort: String(f?.effort ?? ""), why: String(f?.why ?? ""),
   }));
@@ -200,7 +211,7 @@ export function mergeFull(free: any, full: any): any {
     suggestedFix: `${String(f?.replaceWith ?? "")}${f?.where ? ` (${f.where})` : ""}`,
     onPage: String(f?.onPage ?? ""), onPageType: String(f?.onPageType ?? "copy"),
     replaceWith: String(f?.replaceWith ?? ""), where: String(f?.where ?? ""), effort: String(f?.effort ?? ""), why: String(f?.why ?? ""),
-  })).filter((f: any) => f.issue && f.replaceWith);
+  })).filter((f: any) => f.issue && f.replaceWith && !isCounterArtifact(f));
   return {
     ...free,
     stage: "full",
