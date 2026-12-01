@@ -94,6 +94,8 @@ function fullPrompt(url: string, hasShot: boolean, pageContext: string) {
 
 ${LENS}
 
+If the page is not a Web3 project at all (a blog, an agency, a shop), skip every Web3 check above: no TVL, wallets, auditors, chains, GitHub or Crypto Twitter. Audit it for its own goal, the way its own visitors read it. Never tell the founder to build a different (Web3) page.
+
 ${FIX_RULES}
 
 ${STYLE}
@@ -134,12 +136,16 @@ export function isCounterArtifact(f: any): boolean {
 // Lecture lines the model still adds at the end ("A strong hero section
 // clearly states..."): the finding is the value, the theory is noise.
 const LECTURE = /^(?:A (?:strong|good|great|clear|effective)|Good|Great|Effective|Strong|Clear|The best|Best practice)\b[^.!?]*\b(?:should|clearly|is|are|offers|includes|guides|avoids|builds|uses|has)\b/;
-export function plain(t: unknown): string {
-  const text = String(t ?? "").replace(/\s*\[rotating word, also:[^\]]*\]/g, "").replace(/\s+—\s+|—/g, ", ")
-    // "clearly states" reads like a grader (Gabriel 2026-12-01).
+// "clearly states" reads like a grader (Gabriel 2026-12-01).
+export function noClearly(t: unknown): string {
+  return String(t ?? "")
     .replace(/\bclearly (state|say|communicate|articulate)(s?)\b/gi, (_m, _v, s3) => (s3 ? "says" : "say"))
     .replace(/\bclearly (state|say|communicate|articulate)d\b/gi, "said")
     .replace(/\b(?:very |more |most )?clearly\s+/gi, "").replace(/,?\s*\bclearly\b/gi, "").trim();
+}
+
+export function plain(t: unknown): string {
+  const text = noClearly(String(t ?? "").replace(/\s*\[rotating word, also:[^\]]*\]/g, "").replace(/\s+—\s+|—/g, ", "));
   // Split only at a stop followed by a space: "99.26%" stays whole.
   const sentences = text.split(/(?<=[.!?])\s+/);
   return sentences.filter((x, i) => i === 0 || !LECTURE.test(x.trim())).join(" ").trim();
@@ -212,7 +218,7 @@ export async function generateFreeReport(url: string, screenshotUrl: string | nu
   });
   const topFixes = (Array.isArray(r?.topFixes) ? r.topFixes : []).filter((f: any) => !isCounterArtifact(f)).slice(0, 3).map((f: any) => ({
     title: plain(f?.title), onPage: plain(f?.onPage).replace(/^(Main Headline \(H1\)|Sub-headlines|Page Title|Meta Description|CTA Buttons):\s*/i, ""), onPageType: String(f?.onPageType ?? "copy"),
-    replaceWith: String(f?.replaceWith ?? ""), where: String(f?.where ?? ""), effort: String(f?.effort ?? ""), why: plain(f?.why),
+    replaceWith: noClearly(f?.replaceWith), where: String(f?.where ?? ""), effort: String(f?.effort ?? ""), why: plain(f?.why),
   }));
   return {
     reportVersion: 2,
@@ -246,10 +252,13 @@ export function mergeFull(free: any, full: any): any {
   });
   const fixMap = (Array.isArray(full?.fixMap) ? full.fixMap : []).map((f: any) => ({
     issue: plain(f?.issue), severity: sev(f?.severity),
-    suggestedFix: `${String(f?.replaceWith ?? "")}${f?.where ? ` (${f.where})` : ""}`,
+    suggestedFix: `${noClearly(f?.replaceWith)}${f?.where ? ` (${f.where})` : ""}`,
     onPage: plain(f?.onPage), onPageType: String(f?.onPageType ?? "copy"),
-    replaceWith: String(f?.replaceWith ?? ""), where: String(f?.where ?? ""), effort: String(f?.effort ?? ""), why: plain(f?.why),
-  })).filter((f: any) => f.issue && f.replaceWith && !isCounterArtifact(f));
+    replaceWith: noClearly(f?.replaceWith), where: String(f?.where ?? ""), effort: String(f?.effort ?? ""), why: plain(f?.why),
+  })).filter((f: any) => f.issue && f.replaceWith && !isCounterArtifact(f))
+    // gotoworld.today (an immigration blog, 2026-12-01): the full report still
+    // asked for TVL, wallets and a "new Web3 page". Not this founder's page.
+    .filter((f: any) => free.isWeb3 !== false || !/web3|\btvl\b|wallet|crypto|on-?chain|github|auditor|defi|blockchain/i.test(`${f.issue} ${f.replaceWith}`));
   // The free call (no thinking) can still leave a placeholder the full
   // report filled with the page's own facts (lido.fi 2026-12-01: "[Auditor 1]"
   // free, "Certora, MixBytes, OpenZeppelin" full). Take the filled one.
