@@ -50,11 +50,17 @@ const TOOL_COOKIES = /^(_ga|_gid|_gcl|_clck|_clsk|_ttp|_twclid|_tt_enable_cookie
 let holding = 0;
 
 function clearToolCookies() {
-  const host = location.hostname.replace(/^www\./, "");
+  // GA and Google Ads set their cookies on the parent domain (.mangabeira.net), so every suffix of the host is tried
+  const labels = location.hostname.split(".");
+  const domains = [""];
+  for (let i = 0; i < labels.length - 1; i++) {
+    const d = labels.slice(i).join(".");
+    domains.push(`; Domain=.${d}`, `; Domain=${d}`);
+  }
   for (const c of document.cookie.split("; ")) {
     const name = c.split("=")[0];
     if (!TOOL_COOKIES.test(name)) continue;
-    for (const domain of ["", `; Domain=.${host}`, `; Domain=${host}`]) document.cookie = `${name}=; Max-Age=0; Path=/${domain}`;
+    for (const domain of domains) document.cookie = `${name}=; Max-Age=0; Path=/${domain}`;
   }
 }
 

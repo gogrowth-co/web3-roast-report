@@ -79,9 +79,10 @@
         // loads (src/lib/consent.ts keeps the same list)
         if (choice === 'deny') {
           document.cookie.split('; ').forEach(function (c) {
-            var n = c.split('=')[0], h = location.hostname.replace(/^www\./, '');
+            var n = c.split('=')[0], l = location.hostname.split('.'), ds = [''];
+            for (var i = 0; i < l.length - 1; i++) { var dm = l.slice(i).join('.'); ds.push('; Domain=.' + dm, '; Domain=' + dm); }
             if (/^(_ga|_gid|_gcl|_clck|_clsk|_ttp|_twclid|_tt_enable_cookie|ttcsid|muc_ads|personalization_id|guest_id|__oppref)/.test(n))
-              ['', '; Domain=.' + h, '; Domain=' + h].forEach(function (d) { document.cookie = n + '=; Max-Age=0; Path=/' + d; });
+              ds.forEach(function (d) { document.cookie = n + '=; Max-Age=0; Path=/' + d; });
           });
           try { localStorage.removeItem('oppref'); } catch (e) {}
         }
