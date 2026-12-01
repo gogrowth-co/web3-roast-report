@@ -259,6 +259,8 @@ ${screenshotUrl ? `Use BOTH the screenshot (${screenshotUrl}) for visual analysi
   }
 
   const requestBody = {
+    // JSON mode: the model can only return a valid JSON object.
+    response_format: { type: "json_object" },
     messages: [
       { role: "system", content: systemPrompt },
       {
@@ -293,6 +295,10 @@ ${screenshotUrl ? `Use BOTH the screenshot (${screenshotUrl}) for visual analysi
       if (!candidate.choices || candidate.choices.length === 0 || !candidate.choices[0].message || !candidate.choices[0].message.content) {
         throw new Error(`Invalid response format from ${provider.name}`);
       }
+      // A reply that is not parseable JSON counts as this provider failing,
+      // so the next provider gets a try instead of the whole roast failing
+      // (pendle.finance 2026-12-01: "Expected ',' or '}'" at line 17).
+      JSON.parse(extractJsonObject(candidate.choices[0].message.content.trim()));
 
       aiData = candidate;
       console.log(`timing ai_ms=${Date.now() - aiStartedAt} provider=${provider.name}`);
