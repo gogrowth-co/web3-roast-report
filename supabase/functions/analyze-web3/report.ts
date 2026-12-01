@@ -134,9 +134,9 @@ export function isCounterArtifact(f: any): boolean {
 const LECTURE = /^(?:A (?:strong|good|great|clear|effective)|Good|Great|Effective|Strong|Clear|The best|Best practice)\b[^.!?]*\b(?:should|clearly|is|are|offers|includes|guides|avoids|builds|uses|has)\b/;
 export function plain(t: unknown): string {
   const text = String(t ?? "").replace(/\s*\[rotating word, also:[^\]]*\]/g, "").replace(/\s+—\s+|—/g, ", ").trim();
-  const sentences = text.match(/[^.!?]+[.!?]+(?:\s|$)|[^.!?]+$/g) ?? [text];
-  const kept = sentences.filter((x, i) => i === 0 || !LECTURE.test(x.trim()));
-  return kept.join("").trim();
+  // Split only at a stop followed by a space: "99.26%" stays whole.
+  const sentences = text.split(/(?<=[.!?])\s+/);
+  return sentences.filter((x, i) => i === 0 || !LECTURE.test(x.trim())).join(" ").trim();
 }
 
 const norm = (t: string) => t.toLowerCase().replace(/[“”"'‘’`]/g, "").replace(/\s+/g, " ").trim();
@@ -153,7 +153,9 @@ export function checkFixes(fixes: any[], pageText: string, soft: string[] = []):
     // "$0.00M Total Value Locked": our capture caught an animated counter at
     // zero (pendle.finance, 2026-12-01). Not a finding.
     if (isCounterArtifact(f)) problems.push(`${n}: quotes a counter showing zero; that is our scanner catching an animation at load, not what visitors see. Drop this fix and pick another`);
-    if (/\[[^\]]*audit[^\]]*\]/i.test(rw) && /audit/i.test(pageText)) problems.push(`${n}: "replaceWith" has an auditor placeholder, but the page already shows audits; use the names on the page or say which section to move them up from`);
+    // Soft: a retry cost 7 s on lido.fi and kept the placeholder; mergeFull
+    // fills it from the full report instead.
+    if (/\[[^\]]*audit[^\]]*\]/i.test(rw) && /audit/i.test(pageText)) soft.push(`${n}: "replaceWith" has an auditor placeholder, but the page already shows audits; use the names on the page or say which section to move them up from`);
     if (BANNED.test(rw)) problems.push(`${n}: "replaceWith" uses a banned generic phrase ("${rw.match(BANNED)?.[0]}"); write the actual text`);
     if (f?.onPageType === "copy" && page.length > 200) {
       const q = norm(String(f.onPage ?? "")).slice(0, 40);
@@ -242,8 +244,20 @@ export function mergeFull(free: any, full: any): any {
     onPage: plain(f?.onPage), onPageType: String(f?.onPageType ?? "copy"),
     replaceWith: String(f?.replaceWith ?? ""), where: String(f?.where ?? ""), effort: String(f?.effort ?? ""), why: plain(f?.why),
   })).filter((f: any) => f.issue && f.replaceWith && !isCounterArtifact(f));
+  // The free call (no thinking) can still leave a placeholder the full
+  // report filled with the page's own facts (lido.fi 2026-12-01: "[Auditor 1]"
+  // free, "Certora, MixBytes, OpenZeppelin" full). Take the filled one.
+  const PH = /\[[^\]]+\]/;
+  const words = (t: string) => (t.toLowerCase().match(/[a-z]{5,}/g) ?? []).filter((w) => !["about", "their", "there", "which", "section", "page"].includes(w));
+  const topFixes = (free.topFixes ?? []).map((t: any) => {
+    if (!PH.test(String(t?.replaceWith ?? ""))) return t;
+    const key = words(`${t.title ?? ""}`);
+    const filled = fixMap.find((f: any) => !PH.test(f.replaceWith) && key.some((w) => `${f.issue} ${f.replaceWith}`.toLowerCase().includes(w)));
+    return filled ? { ...t, replaceWith: filled.replaceWith, where: filled.where || t.where } : t;
+  });
   return {
     ...free,
+    topFixes,
     stage: "full",
     fullPending: false,
     feedback,
