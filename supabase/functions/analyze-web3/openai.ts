@@ -83,7 +83,10 @@ export interface AiKeys {
 // free tier covers this volume. OpenRouter is the fallback only, because it
 // draws on a shared balance that other pipelines can drain.
 function buildProviderChain(keys: AiKeys) {
-  const chain: { name: string; endpoint: string; key: string; model: string }[] = [];
+  // extra: provider-specific body fields. Gemini 2.5 Flash thinks by default
+  // (dynamic budget), which was the slowest part of a roast; a low budget
+  // keeps the structured report while cutting the wait.
+  const chain: { name: string; endpoint: string; key: string; model: string; extra: Record<string, unknown> }[] = [];
 
   if (keys.geminiApiKey) {
     chain.push({
@@ -91,6 +94,7 @@ function buildProviderChain(keys: AiKeys) {
       endpoint: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
       key: keys.geminiApiKey,
       model: 'gemini-2.5-flash',
+      extra: { reasoning_effort: 'low' },
     });
   }
   if (keys.geminiApiKey2) {
@@ -99,6 +103,7 @@ function buildProviderChain(keys: AiKeys) {
       endpoint: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
       key: keys.geminiApiKey2,
       model: 'gemini-2.5-flash',
+      extra: { reasoning_effort: 'low' },
     });
   }
   if (keys.openRouterApiKey) {
@@ -107,6 +112,7 @@ function buildProviderChain(keys: AiKeys) {
       endpoint: 'https://openrouter.ai/api/v1/chat/completions',
       key: keys.openRouterApiKey,
       model: 'google/gemini-2.5-flash',
+      extra: { reasoning: { effort: 'low' } },
     });
   }
   return chain;
@@ -196,32 +202,38 @@ Return your output in this exact structure — valid JSON only, nothing else:
   "heroSection": {
     "score": <0–100>,
     "severity": "high|medium|low",
-    "feedback": "Blunt, clear critique of the hero headline/subheadline/CTA. Does it speak to the right pain? Does it land?"
+    "feedback": "Blunt, clear critique of the hero headline/subheadline/CTA. Does it speak to the right pain? Does it land?",
+    "quickWin": "One sentence, at most 20 words: the single most valuable change for this section, written as an instruction (e.g. \'Name the product and the outcome in the headline\')."
   },
   "trustAndSocialProof": {
     "score": <0–100>,
     "severity": "high|medium|low",
-    "feedback": "Does this page earn trust or just assume it? Are logos, metrics, or partner mentions doing any heavy lifting?"
+    "feedback": "Does this page earn trust or just assume it? Are logos, metrics, or partner mentions doing any heavy lifting?",
+    "quickWin": "One sentence, at most 20 words: the single most valuable change for this section, written as an instruction (e.g. \'Name the product and the outcome in the headline\')."
   },
   "messagingClarity": {
     "score": <0–100>,
     "severity": "high|medium|low",
-    "feedback": "Call out vague claims, buzzwords, or missing buyer context. Reward crisp, direct copy."
+    "feedback": "Call out vague claims, buzzwords, or missing buyer context. Reward crisp, direct copy.",
+    "quickWin": "One sentence, at most 20 words: the single most valuable change for this section, written as an instruction (e.g. \'Name the product and the outcome in the headline\')."
   },
   "ctaStrategy": {
     "score": <0–100>,
     "severity": "high|medium|low",
-    "feedback": "Is the CTA obvious, valuable, and above the fold? Does it push the visitor toward a real outcome?"
+    "feedback": "Is the CTA obvious, valuable, and above the fold? Does it push the visitor toward a real outcome?",
+    "quickWin": "One sentence, at most 20 words: the single most valuable change for this section, written as an instruction (e.g. \'Name the product and the outcome in the headline\')."
   },
   "visualFlow": {
     "score": <0–100>,
     "severity": "high|medium|low",
-    "feedback": "Is the page scannable and logically structured, or a chaotic scroll-fest? Mention layout and mobile UX."
+    "feedback": "Is the page scannable and logically structured, or a chaotic scroll-fest? Mention layout and mobile UX.",
+    "quickWin": "One sentence, at most 20 words: the single most valuable change for this section, written as an instruction (e.g. \'Name the product and the outcome in the headline\')."
   },
   "web3Relevance": {
     "score": <0–100>,
     "severity": "high|medium|low",
-    "feedback": "Does this actually feel Web3-native or just tack on crypto lingo? Mention any token data, wallet connection logic, governance, etc."
+    "feedback": "Does this actually feel Web3-native or just tack on crypto lingo? Mention any token data, wallet connection logic, governance, etc.",
+    "quickWin": "One sentence, at most 20 words: the single most valuable change for this section, written as an instruction (e.g. \'Name the product and the outcome in the headline\')."
   },
   "fixMap": [
     {
@@ -267,13 +279,14 @@ ${screenshotUrl ? `Use BOTH the screenshot (${screenshotUrl}) for visual analysi
   for (const provider of providers) {
     try {
       console.log(`Sending request to ${provider.name} (${provider.model})`);
+      const aiStartedAt = Date.now();
       const aiResponse = await fetchWithRetry(provider.endpoint, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${provider.key}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ model: provider.model, ...requestBody }),
+        body: JSON.stringify({ model: provider.model, ...requestBody, ...provider.extra }),
       });
 
       const candidate = await aiResponse.json();
@@ -282,6 +295,7 @@ ${screenshotUrl ? `Use BOTH the screenshot (${screenshotUrl}) for visual analysi
       }
 
       aiData = candidate;
+      console.log(`timing ai_ms=${Date.now() - aiStartedAt} provider=${provider.name}`);
       console.log(`Analysis completed successfully via ${provider.name}`);
       break;
     } catch (providerError) {
@@ -321,32 +335,38 @@ ${screenshotUrl ? `Use BOTH the screenshot (${screenshotUrl}) for visual analysi
           {
             category: "Hero Section",
             severity: analysis.heroSection.severity,
-            feedback: analysis.heroSection.feedback
+            feedback: analysis.heroSection.feedback,
+            quickWin: typeof analysis.heroSection.quickWin === "string" ? analysis.heroSection.quickWin : undefined
           },
           {
             category: "Trust & Social Proof",
             severity: analysis.trustAndSocialProof.severity,
-            feedback: analysis.trustAndSocialProof.feedback
+            feedback: analysis.trustAndSocialProof.feedback,
+            quickWin: typeof analysis.trustAndSocialProof.quickWin === "string" ? analysis.trustAndSocialProof.quickWin : undefined
           },
           {
             category: "Messaging Clarity",
             severity: analysis.messagingClarity.severity,
-            feedback: analysis.messagingClarity.feedback
+            feedback: analysis.messagingClarity.feedback,
+            quickWin: typeof analysis.messagingClarity.quickWin === "string" ? analysis.messagingClarity.quickWin : undefined
           },
           {
             category: "CTA Strategy",
             severity: analysis.ctaStrategy.severity,
-            feedback: analysis.ctaStrategy.feedback
+            feedback: analysis.ctaStrategy.feedback,
+            quickWin: typeof analysis.ctaStrategy.quickWin === "string" ? analysis.ctaStrategy.quickWin : undefined
           },
           {
             category: "Visual Flow",
             severity: analysis.visualFlow.severity,
-            feedback: analysis.visualFlow.feedback
+            feedback: analysis.visualFlow.feedback,
+            quickWin: typeof analysis.visualFlow.quickWin === "string" ? analysis.visualFlow.quickWin : undefined
           },
           {
             category: "Web3 Relevance",
             severity: analysis.web3Relevance.severity,
-            feedback: analysis.web3Relevance.feedback
+            feedback: analysis.web3Relevance.feedback,
+            quickWin: typeof analysis.web3Relevance.quickWin === "string" ? analysis.web3Relevance.quickWin : undefined
           }
         ],
         // Include original data for advanced use

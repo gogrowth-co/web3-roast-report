@@ -88,11 +88,12 @@ const ScoreSummary = ({ score, categories, summary, rawAnalysis, isAnonymous = f
         </CardContent>
       </Card>
 
+      {/* Locked visitors see the fixes listed as part of the full report in
+          the feedback card (one email form per page); this card appears once
+          the report is unlocked. */}
+      {!(!user && isAnonymous) && (
       <div className="relative">
-        <Card className={cn(
-          "border-zinc-800 bg-zinc-900",
-          !user && isAnonymous && "filter blur-lg select-none pointer-events-none"
-        )}>
+        <Card className="border-zinc-800 bg-zinc-900">
           <CardHeader className="pb-2">
             <h2 className="text-xl font-semibold">Next Steps</h2>
             <p className="text-gray-400">Actionable recommendations to improve your conversion rate</p>
@@ -169,18 +170,8 @@ const ScoreSummary = ({ score, categories, summary, rawAnalysis, isAnonymous = f
           </CardContent>
         </Card>
         
-        {!user && isAnonymous && onSignUp && (
-          <div className="absolute inset-0 flex items-center justify-center bg-web3-dark/90 backdrop-blur-sm rounded-xl">
-            <SignupOverlay
-              onSignUp={onSignUp}
-              onEmailSubmit={onEmailSubmit}
-              title="Unlock Actionable Recommendations"
-              description="See exactly what to fix and how to improve your conversion rate with step-by-step guidance."
-              icon="zap"
-            />
-          </div>
-        )}
       </div>
+      )}
     </div>
   );
 };

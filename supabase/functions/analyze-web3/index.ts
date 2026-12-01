@@ -284,29 +284,29 @@ serve(async (req) => {
       // concurrently instead of back-to-back to cut wall time off the
       // 30-60s pipeline by min(scrape, screenshot).
       console.log("Scraping website content and capturing screenshot concurrently");
-      const [scrapedContent, finalScreenshotUrl] = await Promise.all([
-        scrapeWebsiteContent(roast.url, firecrawlApiKey),
-        // A failed or slow screenshot (timeout, APIFlash quota exhausted) no
-        // longer fails the whole roast: the text analysis still runs.
-        captureAndStoreScreenshot(
+      // Enrichment only needs the scraped links, so it starts as soon as the
+      // scrape lands instead of waiting for the (usually slower) screenshot.
+      const t0 = Date.now();
+      const scrapeP = scrapeWebsiteContent(roast.url, firecrawlApiKey)
+        .then((c) => { console.log(`timing scrape_ms=${Date.now() - t0}`); return c; });
+      const enrichP = scrapeP.then((c) => fetchEnrichment(c.links, elfaApiKey))
+        .then((e) => { console.log(`timing scrape_plus_enrich_ms=${Date.now() - t0}`); return e; });
+      const shotP = captureAndStoreScreenshot(
           roastId,
           roast.url,
           supabaseUrl,
           supabaseKey,
           screenshotApiKey,
           Deno.env.get('SCREENSHOTONE_ACCESS_KEY')
-        ).catch((screenshotError) => {
+        )
+        .then((u) => { console.log(`timing screenshot_ms=${Date.now() - t0}`); return u; })
+        // A failed or slow screenshot (timeout, APIFlash quota exhausted) no
+        // longer fails the whole roast: the text analysis still runs.
+        .catch((screenshotError) => {
           console.error("Screenshot unavailable, continuing without it:", screenshotError instanceof Error ? screenshotError.message : screenshotError);
           return null;
-        }),
-      ]);
-
-      // Real Web3 signal (GitHub activity, CT mindshare) when the scraped
-      // page actually links a repo or handle -- only possible now that
-      // scrapedContent.links comes from a real Firecrawl render, not the old
-      // raw-fetch scraper. Depends on scrapedContent, so it can't join the
-      // scrape+screenshot Promise.all above.
-      const enrichment = await fetchEnrichment(scrapedContent.links, elfaApiKey);
+        });
+      const [scrapedContent, finalScreenshotUrl, enrichment] = await Promise.all([scrapeP, shotP, enrichP]);
       console.log("Enrichment:", JSON.stringify(enrichment));
 
       // Generate analysis with OpenAI using both screenshot and scraped content

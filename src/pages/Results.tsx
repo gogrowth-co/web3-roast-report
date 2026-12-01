@@ -120,15 +120,28 @@ const Results = () => {
       
       return {
         message: "Analyzing your page...",
-        description: "This usually takes about 30-60 seconds"
+        description: "This usually takes about 30 seconds"
       };
     };
 
     const { message, description } = getLoadingState();
+    const runRow = roast as { processing_started_at?: string | null; created_at?: string } | undefined;
+    const startedAt = Date.parse(runRow?.processing_started_at ?? runRow?.created_at ?? '') || undefined;
     return (
       <>
         <SEO title={pageTitle} description={pageDescription} />
-        <LoadingState message={message} description={description} />
+        <LoadingState
+          message={message}
+          description={description}
+          startedAt={roast && !isRetrying ? startedAt : undefined}
+          steps={roast && !isRetrying ? [
+            { label: 'Capturing your page', at: 0 },
+            { label: 'Reading your copy and links', at: 6 },
+            { label: 'Checking trust signals', at: 12 },
+            { label: 'Scoring each section', at: 18 },
+            { label: 'Writing your fixes', at: 26 },
+          ] : undefined}
+        />
       </>
     );
   }
@@ -228,7 +241,8 @@ const Results = () => {
       findings: analysis.feedback.map(f => ({
         category: f.category,
         severity: f.severity,
-        feedback: f.feedback
+        feedback: f.feedback,
+        quickWin: (f as { quickWin?: string }).quickWin
       })),
       categories: analysis.categoryScores,
       rawAnalysis: analysis.rawAnalysis
@@ -342,25 +356,21 @@ const Results = () => {
             />
             
             {/* Detailed Feedback - Mobile */}
-            <div className="relative">
-              <div className={cn(
-                locked && "filter blur-lg select-none pointer-events-none"
-              )}>
-                <FeedbackSection findings={analysis.findings} />
-              </div>
-              
-              {locked && (
-                <div className="absolute inset-0 flex items-center justify-center bg-web3-dark/90 backdrop-blur-sm rounded-xl">
-                  <SignupOverlay
-                    onSignUp={handleSignUp}
-                    onEmailSubmit={handleEmailSubmit}
-                    title="Get the Full Report"
-                    description="Every finding, ranked by impact, with the fix for each. Free, sent to your inbox."
-                    icon="lock"
-                  />
-                </div>
-              )}
-            </div>
+            <FeedbackSection
+              findings={analysis.findings}
+              locked={locked}
+              fixCount={analysis.rawAnalysis?.fixMap?.length ?? 0}
+              hasRewrite={!!analysis.rawAnalysis?.suggestedRewrite?.headline}
+              lockedSlot={
+                <SignupOverlay
+                  onSignUp={handleSignUp}
+                  onEmailSubmit={handleEmailSubmit}
+                  title="Get the Full Report"
+                  description="Free. We send it to your inbox and unlock it here."
+                  icon="lock"
+                />
+              }
+            />
             
           </div>
 
@@ -370,25 +380,21 @@ const Results = () => {
             
             
             {/* Detailed Feedback with blur overlay for anonymous users */}
-            <div className="relative">
-              <div className={cn(
-                locked && "filter blur-lg select-none pointer-events-none"
-              )}>
-                <FeedbackSection findings={analysis.findings} />
-              </div>
-              
-              {locked && (
-                <div className="absolute inset-0 flex items-center justify-center bg-web3-dark/90 backdrop-blur-sm rounded-xl">
-                  <SignupOverlay
-                    onSignUp={handleSignUp}
-                    onEmailSubmit={handleEmailSubmit}
-                    title="Get the Full Report"
-                    description="Every finding, ranked by impact, with the fix for each. Free, sent to your inbox."
-                    icon="lock"
-                  />
-                </div>
-              )}
-            </div>
+            <FeedbackSection
+              findings={analysis.findings}
+              locked={locked}
+              fixCount={analysis.rawAnalysis?.fixMap?.length ?? 0}
+              hasRewrite={!!analysis.rawAnalysis?.suggestedRewrite?.headline}
+              lockedSlot={
+                <SignupOverlay
+                  onSignUp={handleSignUp}
+                  onEmailSubmit={handleEmailSubmit}
+                  title="Get the Full Report"
+                  description="Free. We send it to your inbox and unlock it here."
+                  icon="lock"
+                />
+              }
+            />
           </div>
           <div className="hidden lg:block lg:col-span-1 space-y-6">
             {/* Overall Performance - Desktop only (in sidebar) */}

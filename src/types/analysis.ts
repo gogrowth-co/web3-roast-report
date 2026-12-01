@@ -3,6 +3,8 @@ export interface Finding {
   category: string;
   severity: 'low' | 'medium' | 'high';
   feedback: string;
+  // One-sentence instruction for this section (roasts from 2026-11-30 on).
+  quickWin?: string;
 }
 
 export interface FixSuggestion {
