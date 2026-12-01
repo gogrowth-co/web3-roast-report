@@ -175,7 +175,7 @@ export function pasteText(f: any): string {
 }
 
 export function plain(t: unknown): string {
-  const text = noClearly(String(t ?? "").replace(/\s*\[rotating word, also:[^\]]*\]/g, "").replace(/\s+—\s+|—/g, ", "));
+  const text = deBan(noClearly(String(t ?? "").replace(/\s*\[rotating word, also:[^\]]*\]/g, "").replace(/\s+—\s+|—/g, ", ")));
   // Split only at a stop followed by a space: "99.26%" stays whole.
   const sentences = text.split(/(?<=[.!?])\s+/);
   return sentences.filter((x, i) => i === 0 || !LECTURE.test(x.trim())).join(" ").trim();
@@ -191,7 +191,10 @@ export function checkFixes(fixes: any[], pageText: string, soft: string[] = []):
     const n = `fix ${i + 1}`;
     const rw = String(f?.replaceWith ?? "");
     if (!f?.onPage || String(f.onPage).trim().length < 3) problems.push(`${n}: "onPage" is empty; quote what is on the page now`);
-    if (rw.trim().length < 12) problems.push(`${n}: "replaceWith" is not finished text ready to paste`);
+    // Korean, Chinese, Japanese copy is short: "미국 이민 정보" is finished text.
+    // Leftover markup gets "Delete it" in code, whatever the model wrote.
+    const cjk = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(rw);
+    if (!MARKUP.test(String(f?.onPage ?? "")) && rw.trim().length < (cjk ? 4 : 12)) problems.push(`${n}: "replaceWith" is not finished text ready to paste`);
     // "$0.00M Total Value Locked": our capture caught an animated counter at
     // zero (pendle.finance, 2026-12-01). Not a finding.
     if (isCounterArtifact(f)) problems.push(`${n}: is about an animation our scanner caught (a counter at zero or a rotating headline word), not a problem visitors have. Drop this fix and pick another`);
