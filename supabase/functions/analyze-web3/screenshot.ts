@@ -51,7 +51,10 @@ export async function captureAndStoreScreenshot(
   // wall (null when that render was blocked too). Used first when APIFlash
   // is shown a bot check: ScreenshotOne may be walled the same way and we
   // cannot read its page text.
-  verifiedShot?: Promise<string | null>
+  verifiedShot?: Promise<string | null>,
+  // Filled as the capture runs and stored on the roast (ai_analysis.scan):
+  // the edge logs are not readable after the fact.
+  diag: Record<string, string> = {}
 ): Promise<string> {
   console.log("Verifying 'roast-screenshots' bucket exists");
   try {
@@ -96,12 +99,16 @@ export async function captureAndStoreScreenshot(
           pageText = '';
         }
       }
+      diag.apiflashText = pageText ? `${pageText.length} chars` : 'none';
       if (looksLikeBotWall(pageText)) throw new BotWallError("APIFlash");
       const blob = await (await fetchWithRetry(meta.url, {}, 0, remaining())).blob();
       if (blob.size === 0) throw new Error("APIFlash returned an empty image");
       console.log("APIFlash captured the full page");
+      diag.apiflash = `ok ${Date.now() - (deadline - SCREENSHOT_TIMEOUT_MS)} ms`;
+      diag.source ??= 'apiflash';
       return blob;
     })();
+    primary.catch((e) => { diag.apiflash = e instanceof BotWallError ? 'bot wall' : String(e instanceof Error ? e.message : e).slice(0, 200); });
     // A blocked APIFlash goes to the verified Firecrawl picture first.
     const verified = primary.then(
       () => Promise.reject(new Error("not needed")),
@@ -113,6 +120,7 @@ export async function captureAndStoreScreenshot(
         const blob = await (await fetchWithRetry(shot, {}, 1, 15_000)).blob();
         if (blob.size === 0) throw new Error("Firecrawl screenshot was empty");
         console.log("Using Firecrawl's verified screenshot (top of page)");
+        diag.source ??= 'firecrawl';
         return blob;
       }
     );
@@ -143,6 +151,7 @@ export async function captureAndStoreScreenshot(
         const blob = await res.blob();
         if (blob.size === 0) throw new Error("ScreenshotOne returned an empty image");
         console.log("ScreenshotOne captured the top of the page");
+        diag.source ??= 'screenshotone';
         return blob;
       });
       // If APIFlash succeeds before the hedge fires, startFallback never

@@ -287,6 +287,7 @@ serve(async (req) => {
       // Enrichment only needs the scraped links, so it starts as soon as the
       // scrape lands instead of waiting for the (usually slower) screenshot.
       const t0 = Date.now();
+      const scan: Record<string, string> = {};
       const scrapeP = scrapeWebsiteContent(roast.url, firecrawlApiKey)
         .then((c) => { console.log(`timing scrape_ms=${Date.now() - t0}`); return c; });
       const enrichP = scrapeP.then((c) => fetchEnrichment(c.links, elfaApiKey))
@@ -298,7 +299,8 @@ serve(async (req) => {
           supabaseKey,
           screenshotApiKey,
           Deno.env.get('SCREENSHOTONE_ACCESS_KEY'),
-          scrapeP.then((c) => (c.blocked ? null : c.screenshotUrl ?? null), () => null)
+          scrapeP.then((c) => (c.blocked ? null : c.screenshotUrl ?? null), () => null),
+          scan
         )
         .then((u) => { console.log(`timing screenshot_ms=${Date.now() - t0}`); return u; })
         // A failed or slow screenshot (timeout, APIFlash quota exhausted) no
@@ -359,6 +361,10 @@ serve(async (req) => {
 
       // Update roast record with results
       console.log("Updating roast record with analysis results");
+      scan.scrapeBlocked = String(!!scrapedContent.blocked);
+      scan.screenshotBlockedByAi = String(!!analysis.screenshotBlocked);
+      scan.finalScreenshot = screenshotUrl ? (screenshotUrl === finalScreenshotUrl ? (scan.source ?? 'unknown') : 'firecrawl (after AI check)') : 'none';
+      analysis.scan = scan;
       const updateData = {
         screenshot_url: screenshotUrl,
         ai_analysis: analysis,
