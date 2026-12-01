@@ -14,7 +14,7 @@ const HeroSection = () => {
         </h1>
 
         <p className="text-base sm:text-lg text-gray-300 mb-6 sm:mb-8">
-          Paste your URL to get an AI audit with a full-page screenshot and specific feedback on your messaging, trust signals, and calls to action.
+          Paste your URL for a free AI audit in about 30 seconds: a score for each section of your page, what is wrong and the first fix for each.
         </p>
 
         <UrlForm />

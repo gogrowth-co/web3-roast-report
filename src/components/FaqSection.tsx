@@ -11,15 +11,15 @@ const FaqSection = () => {
     },
     {
       question: "How accurate is the AI analysis?",
-      answer: "Our AI has been trained on hundreds of Web3 landing pages and optimization best practices. While it's extremely accurate at identifying common issues, the expert video roast adds human insight that can catch nuances specific to your project's unique value proposition."
+      answer: "It reads your page's copy and a screenshot and scores each section against what makes Web3 landing pages convert. It is quick at spotting the common problems. It does not know your audience or your numbers, and that is what the Expert Video Roast adds."
     },
     {
       question: "What do I receive with the free analysis?",
-      answer: "The free tier provides an instant AI-powered audit that includes a full-page screenshot, analysis of your key landing page elements, Web3-specific UX recommendations, technical assessment, and overall conversion score."
+      answer: "In about 30 seconds you get an overall score, a score for six sections (hero, trust, messaging, CTA, visual flow and Web3 relevance), the main problem in each section and a quick win for each. Add your email and the full report unlocks: the full diagnosis, every fix ranked by impact and a rewritten headline."
     },
     {
       question: "Who performs the expert video roasts?",
-      answer: "Our expert roasts are performed by Web3 UX specialists and conversion optimization experts with a minimum of 5 years experience in blockchain projects. Each specialist has worked with multiple successful Web3 startups and understands the unique challenges of the space."
+      answer: "I do. I record every Expert Video Roast myself: I go through your page on screen, call out what is losing visitors and rank the fixes by impact."
     },
     {
       question: "How long does the expert video roast take?",

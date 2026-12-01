@@ -9,14 +9,14 @@ const HowItWorks = () => {
     {
       name: "Instant AI Audit",
       price: "FREE",
-      description: "Quick automated analysis of your Web3 landing page",
+      description: "An AI audit of your Web3 landing page in about 30 seconds",
       icon: <BarChart2 className="h-10 w-10 text-web3-purple" />,
       features: [
-        "Immediate AI analysis",
-        "Full page screenshot",
-        "Web3-specific UX recommendations",
-        "Technical assessment",
-        "Instant delivery"
+        "Score for each of six sections",
+        "The main problem and a quick win per section",
+        "Screenshot of your page",
+        "Full report with ranked fixes when you add your email",
+        "No account needed"
       ],
       highlighted: false,
       buttonText: "Start Free Analysis"
@@ -24,11 +24,11 @@ const HowItWorks = () => {
     {
       name: "Expert Video Roast",
       price: "$99",
-      description: "In-depth analysis from Web3 conversion experts",
+      description: "A 20-minute video walkthrough I record myself",
       icon: <FileText className="h-10 w-10 text-web3-orange" />,
       features: [
         "20-minute detailed video breakdown",
-        "Web3 expert analysis",
+        "Recorded by me, not an AI",
         "Includes AI audit",
         "48-hour delivery",
         "Written recommendations"
@@ -103,7 +103,7 @@ const HowItWorks = () => {
             {
               step: "1",
               title: "Submit Your URL",
-              description: "Enter your Web3 project URL and choose between our free AI analysis or expert video roast."
+              description: "Paste your landing page URL. The free AI audit starts right away."
             },
             {
               step: "2",
@@ -118,7 +118,7 @@ const HowItWorks = () => {
             {
               step: "4",
               title: "Implement & Convert",
-              description: "Follow our actionable recommendations to dramatically improve your conversion rates."
+              description: "Start with the quick wins, then work down the ranked fixes."
             }
           ].map((item, i) => (
             <div key={i} className="relative">
