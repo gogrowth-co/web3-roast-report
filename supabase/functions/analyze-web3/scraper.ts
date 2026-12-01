@@ -1,5 +1,6 @@
 // Scraper utility to extract text content from websites
 import "https://deno.land/x/xhr@0.1.0/mod.ts";
+import { looksLikeBotWall } from "./botwall.ts";
 
 const MAX_RETRIES = 2;
 const RETRY_DELAY = 2000;
@@ -43,6 +44,12 @@ export interface ScrapedContent {
   // page, feeds the Twitter/GitHub enrichment step without it needing its
   // own scrape. Undefined on the raw-fetch fallback path.
   links?: string[];
+  // Firecrawl's screenshot of the same render the text came from (top of
+  // the page, 1024x768). Verified: when `blocked` is false, this picture is
+  // the real site, which no screenshot API can promise on its own.
+  screenshotUrl?: string;
+  // The scanner was shown a bot check (CAPTCHA) instead of the site.
+  blocked?: boolean;
 }
 
 // Shared regex extraction, now fed real rendered HTML instead of a raw
@@ -86,7 +93,7 @@ function extractFromHtml(html: string): Omit<ScrapedContent, 'success' | 'links'
 // rendered page, which was the actual cause of "generic" roast output: the
 // AI model was working almost entirely off the screenshot, guessing at
 // exact copy instead of reading it.
-async function scrapeViaFirecrawl(url: string, apiKey: string): Promise<ScrapedContent | null> {
+async function scrapeViaFirecrawl(url: string, apiKey: string, proxy: 'basic' | 'stealth' = 'basic'): Promise<ScrapedContent | null> {
   try {
     const response = await fetch('https://api.firecrawl.dev/v2/scrape', {
       method: 'POST',
@@ -96,7 +103,9 @@ async function scrapeViaFirecrawl(url: string, apiKey: string): Promise<ScrapedC
       },
       body: JSON.stringify({
         url,
-        formats: ['html', 'links'],
+        formats: ['html', 'links', { type: 'screenshot', fullPage: false, viewport: { width: 1024, height: 768 } }],
+        // stealth only on the retry after a bot wall: it costs more credits.
+        proxy,
         // false on purpose: onlyMainContent strips the footer, where most
         // projects keep their GitHub/X links -- caught live on aave.com,
         // which then got a false "no GitHub or X linked" finding. The footer
@@ -123,9 +132,12 @@ async function scrapeViaFirecrawl(url: string, apiKey: string): Promise<ScrapedC
       ? body.data.links.filter((l: unknown) => typeof l === 'string')
       : [];
 
-    console.log('Firecrawl scrape succeeded:', { title: extracted.title, headline: extracted.mainHeadline, textLength: extracted.visibleText.length, linkCount: links.length });
+    const screenshotUrl = typeof body.data.screenshot === 'string' ? body.data.screenshot : undefined;
+    const blocked = looksLikeBotWall(`${extracted.title} ${extracted.visibleText}`);
 
-    return { ...extracted, success: true, links };
+    console.log('Firecrawl scrape succeeded:', { proxy, blocked, title: extracted.title, headline: extracted.mainHeadline, textLength: extracted.visibleText.length, linkCount: links.length, screenshot: !!screenshotUrl });
+
+    return { ...extracted, success: true, links, screenshotUrl, blocked };
   } catch (error) {
     console.error('Firecrawl scrape threw:', error instanceof Error ? error.message : error);
     return null;
@@ -151,8 +163,9 @@ async function scrapeViaRawFetch(url: string): Promise<ScrapedContent> {
 
     const html = await response.text();
     const extracted = extractFromHtml(html);
-    console.log('Raw-fetch scrape succeeded:', { title: extracted.title, headline: extracted.mainHeadline, textLength: extracted.visibleText.length });
-    return { ...extracted, success: true };
+    const blocked = looksLikeBotWall(`${extracted.title} ${extracted.visibleText}`);
+    console.log('Raw-fetch scrape succeeded:', { blocked, title: extracted.title, headline: extracted.mainHeadline, textLength: extracted.visibleText.length });
+    return { ...extracted, success: true, blocked };
   } catch (error) {
     console.error("Raw-fetch scrape threw:", error);
     return createEmptyResult();
@@ -164,7 +177,13 @@ export async function scrapeWebsiteContent(url: string, firecrawlApiKey?: string
 
   if (firecrawlApiKey) {
     const result = await scrapeViaFirecrawl(url, firecrawlApiKey);
-    if (result) return result;
+    if (result && !result.blocked) return result;
+    if (result?.blocked) {
+      // Shown a bot check: one retry through Firecrawl's stealth proxies.
+      console.warn('Firecrawl got a bot wall, retrying with the stealth proxy');
+      const stealth = await scrapeViaFirecrawl(url, firecrawlApiKey, 'stealth');
+      return stealth ?? result;
+    }
     console.log('Firecrawl path failed, falling back to raw fetch');
   }
 

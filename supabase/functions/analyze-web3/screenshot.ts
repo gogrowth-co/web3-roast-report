@@ -1,5 +1,6 @@
 
 import { corsHeaders } from './utils.ts';
+import { BotWallError, looksLikeBotWall } from './botwall.ts';
 
 const MAX_RETRIES = 3;
 const RETRY_DELAY = 2000; // 2 seconds
@@ -45,7 +46,12 @@ export async function captureAndStoreScreenshot(
   supabaseUrl: string,
   supabaseKey: string,
   screenshotApiKey: string,
-  fallbackApiKey?: string | null
+  fallbackApiKey?: string | null,
+  // Firecrawl's screenshot of the render whose text was checked for a bot
+  // wall (null when that render was blocked too). Used first when APIFlash
+  // is shown a bot check: ScreenshotOne may be walled the same way and we
+  // cannot read its page text.
+  verifiedShot?: Promise<string | null>
 ): Promise<string> {
   console.log("Verifying 'roast-screenshots' bucket exists");
   try {
@@ -69,25 +75,67 @@ export async function captureAndStoreScreenshot(
     //    25s APIFlash timeout before the fallback even started: 31-37s of a
     //    ~50s roast. ScreenshotOne is also the second quota when APIFlash
     //    runs out (an APIFlash error starts it at once).
-    const apiflashUrl = `https://api.apiflash.com/v1/urltoimage?access_key=${screenshotApiKey}&url=${encodeURIComponent(url)}&format=jpeg&quality=90&full_page=true&dimension=1024x768`;
+    // response_type=json + extract_text: APIFlash also returns the text of
+    // the page it rendered, so a bot wall (Google's reCAPTCHA "unusual
+    // traffic" page for Google-hosted sites, 2026-12-01) is caught here
+    // instead of being graded as the site.
+    const apiflashUrl = `https://api.apiflash.com/v1/urltoimage?access_key=${screenshotApiKey}&url=${encodeURIComponent(url)}&format=jpeg&quality=90&full_page=true&dimension=1024x768&response_type=json&extract_text=true`;
+    const deadline = Date.now() + SCREENSHOT_TIMEOUT_MS;
+    const remaining = () => Math.max(1_000, deadline - Date.now());
     const primary = (async () => {
       console.log("Capturing full page screenshot for URL:", url);
       const res = await fetchWithRetry(apiflashUrl, {}, 0, SCREENSHOT_TIMEOUT_MS);
-      const blob = await res.blob();
+      const meta = await res.json();
+      if (typeof meta?.url !== 'string') throw new Error("APIFlash returned no image url");
+      let pageText = typeof meta.extracted_text === 'string' ? meta.extracted_text : '';
+      if (/^https?:\/\//.test(pageText)) {
+        try {
+          pageText = await (await fetchWithRetry(pageText, {}, 0, remaining())).text();
+        } catch (e) {
+          console.warn("APIFlash page text unavailable:", e instanceof Error ? e.message : e);
+          pageText = '';
+        }
+      }
+      if (looksLikeBotWall(pageText)) throw new BotWallError("APIFlash");
+      const blob = await (await fetchWithRetry(meta.url, {}, 0, remaining())).blob();
       if (blob.size === 0) throw new Error("APIFlash returned an empty image");
       console.log("APIFlash captured the full page");
       return blob;
     })();
+    // A blocked APIFlash goes to the verified Firecrawl picture first.
+    const verified = primary.then(
+      () => Promise.reject(new Error("not needed")),
+      async (err) => {
+        if (!(err instanceof BotWallError)) throw err;
+        console.warn(err.message);
+        const shot = verifiedShot ? await verifiedShot : null;
+        if (!shot) throw err;
+        const blob = await (await fetchWithRetry(shot, {}, 1, 15_000)).blob();
+        if (blob.size === 0) throw new Error("Firecrawl screenshot was empty");
+        console.log("Using Firecrawl's verified screenshot (top of page)");
+        return blob;
+      }
+    );
+    // Keep an unhandled rejection from surfacing when it is never awaited.
+    verified.catch(() => {});
 
     let screenshotBlob: Blob;
     if (!fallbackApiKey) {
-      screenshotBlob = await primary;
+      screenshotBlob = await Promise.any([primary, verified]).catch((agg) => {
+        throw agg instanceof AggregateError ? agg.errors[0] : agg;
+      });
     } else {
       const fallbackUrl = `https://api.screenshotone.com/take?access_key=${fallbackApiKey}&url=${encodeURIComponent(url)}&full_page=false&format=jpg&image_quality=85&viewport_width=1024&viewport_height=768&block_ads=true&block_cookie_banners=true&wait_until=domcontentloaded&delay=3&timeout=${FALLBACK_RENDER_TIMEOUT_S}`;
       // Starts after HEDGE_AFTER_MS, or at once if APIFlash fails first.
+      // A bot wall waits for the verified picture first and only then tries
+      // ScreenshotOne, which can be walled the same way unseen.
       const startFallback = new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, HEDGE_AFTER_MS);
-        primary.then(() => clearTimeout(timer), () => { clearTimeout(timer); resolve(); });
+        primary.then(() => clearTimeout(timer), (err) => {
+          clearTimeout(timer);
+          if (err instanceof BotWallError) verified.then(() => {}, () => resolve());
+          else resolve();
+        });
       });
       const fallback = startFallback.then(async () => {
         console.warn("APIFlash slow or failed, starting ScreenshotOne (top of page)");
@@ -99,7 +147,7 @@ export async function captureAndStoreScreenshot(
       });
       // If APIFlash succeeds before the hedge fires, startFallback never
       // resolves and `fallback` simply stays pending (nothing is fetched).
-      screenshotBlob = await Promise.any([primary, fallback]).catch((agg) => {
+      screenshotBlob = await Promise.any([primary, verified, fallback]).catch((agg) => {
         throw agg instanceof AggregateError ? agg.errors[0] : agg;
       });
     }

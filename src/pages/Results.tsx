@@ -172,7 +172,13 @@ const Results = () => {
     return (
       <ErrorState 
         title="Analysis failed" 
-        description="We couldn't complete the analysis of your project." 
+        description={
+          // A bot wall is the one failure the founder can act on, so say it.
+          typeof (roast as { error_message?: string | null }).error_message === 'string' &&
+          /bot check/i.test((roast as { error_message?: string | null }).error_message as string)
+            ? (roast as { error_message?: string | null }).error_message as string
+            : "We couldn't complete the analysis of your project."
+        }
         showRetryButton={true}
         onRetry={retryAnalysis}
       />

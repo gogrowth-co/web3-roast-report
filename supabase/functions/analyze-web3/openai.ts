@@ -47,6 +47,7 @@ interface ScrapedContent {
   visibleText: string;
   success: boolean;
   links?: string[];
+  blocked?: boolean;
 }
 
 // Three states per signal, not a boolean -- "no link found on the page" and
@@ -129,7 +130,11 @@ export async function generateWebsiteAnalysis(
 
   // Build context from scraped content
   let contentContext = '';
-  if (scrapedContent && scrapedContent.success) {
+  if (scrapedContent?.blocked) {
+    contentContext = `
+
+**Scraped Page Content:** unavailable: the site showed our text scanner a bot check (CAPTCHA). Judge from the screenshot only, and never critique the bot check itself.`;
+  } else if (scrapedContent && scrapedContent.success) {
     contentContext = `
 
 **Scraped Page Content:**
@@ -246,10 +251,13 @@ Return your output in this exact structure — valid JSON only, nothing else:
     "headline": "Only include if the original headline is weak. Suggest a sharper version.",
     "subheadline": "Rewrite to be more pain-aware, benefit-driven, or relevant to a Web3 builder."
   },
-  "overallScore": <0–100>
+  "overallScore": <0–100>,
+  "screenshotBlocked": <true only if the screenshot shows a CAPTCHA, bot check, "unusual traffic", access-denied or browser error page instead of the site; otherwise false>
 }
 
 Tone: Candid. Tactical. No filler. Write like a smart Web3 founder is reading this and wants signal, not fluff.
+
+The page is the founder's site, not our scanner's view of it: if the screenshot is a CAPTCHA, bot check or error page, set "screenshotBlocked": true, never critique or score the CAPTCHA, and judge every section from the scraped text content alone.
 
 ${screenshotUrl ? `Use BOTH the screenshot (${screenshotUrl}) for visual analysis AND the scraped text content for precise copy analysis.` : 'No screenshot could be captured for this page. Base the analysis on the scraped text content, and score visual categories from what the copy and structure show.'}${contentContext}${realDataBlock}`;
 
@@ -375,6 +383,7 @@ ${screenshotUrl ? `Use BOTH the screenshot (${screenshotUrl}) for visual analysi
             quickWin: typeof analysis.web3Relevance.quickWin === "string" ? analysis.web3Relevance.quickWin : undefined
           }
         ],
+        screenshotBlocked: analysis.screenshotBlocked === true,
         // Include original data for advanced use
         rawAnalysis: analysis
       };

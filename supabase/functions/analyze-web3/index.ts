@@ -297,7 +297,8 @@ serve(async (req) => {
           supabaseUrl,
           supabaseKey,
           screenshotApiKey,
-          Deno.env.get('SCREENSHOTONE_ACCESS_KEY')
+          Deno.env.get('SCREENSHOTONE_ACCESS_KEY'),
+          scrapeP.then((c) => (c.blocked ? null : c.screenshotUrl ?? null), () => null)
         )
         .then((u) => { console.log(`timing screenshot_ms=${Date.now() - t0}`); return u; })
         // A failed or slow screenshot (timeout, APIFlash quota exhausted) no
@@ -309,14 +310,49 @@ serve(async (req) => {
       const [scrapedContent, finalScreenshotUrl, enrichment] = await Promise.all([scrapeP, shotP, enrichP]);
       console.log("Enrichment:", JSON.stringify(enrichment));
 
-      // Generate analysis with OpenAI using both screenshot and scraped content
-      const analysis = await generateWebsiteAnalysis(
-        roast.url,
-        finalScreenshotUrl,
-        { geminiApiKey, geminiApiKey2, openRouterApiKey },
-        scrapedContent,
-        enrichment
-      );
+      // Both scanners shown a bot check: there is nothing of the site to
+      // judge. Fail with a clear reason instead of grading the CAPTCHA
+      // (gotoworld.today scored 0/100 that way on 2026-12-01).
+      if (scrapedContent.blocked && !finalScreenshotUrl) {
+        throw new Error("Your site showed our scanner a bot check (CAPTCHA), so we could not see the page. Try again in a few minutes.");
+      }
+
+      const aiKeys = { geminiApiKey, geminiApiKey2, openRouterApiKey };
+      let screenshotUrl = finalScreenshotUrl;
+      let analysis = await generateWebsiteAnalysis(roast.url, screenshotUrl, aiKeys, scrapedContent, enrichment);
+
+      // Last line: the model saw a bot check in the screenshot (an
+      // unverified ScreenshotOne hedge can be walled). Swap in Firecrawl's
+      // verified picture and judge again, or drop the picture.
+      if (analysis.screenshotBlocked) {
+        console.warn("AI reports the screenshot is a bot check");
+        if (scrapedContent.blocked) {
+          throw new Error("Your site showed our scanner a bot check (CAPTCHA), so we could not see the page. Try again in a few minutes.");
+        }
+        screenshotUrl = null;
+        if (scrapedContent.screenshotUrl) {
+          try {
+            const res = await fetch(scrapedContent.screenshotUrl, { signal: AbortSignal.timeout(15_000) });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const blob = await res.blob();
+            const path = `screenshots/${roastId}.jpg`;
+            const up = await fetch(`${supabaseUrl}/storage/v1/object/roast-screenshots/${path}`, {
+              method: 'POST',
+              headers: { 'Authorization': `Bearer ${supabaseKey}`, 'apikey': supabaseKey, 'Content-Type': blob.type || 'image/png', 'x-upsert': 'true' },
+              body: blob,
+            });
+            if (!up.ok) throw new Error(`storage HTTP ${up.status}`);
+            screenshotUrl = `${supabaseUrl}/storage/v1/object/public/roast-screenshots/${path}?v=${Date.now()}`;
+          } catch (e) {
+            console.error("Verified screenshot swap failed, judging text only:", e instanceof Error ? e.message : e);
+          }
+        }
+        analysis = await generateWebsiteAnalysis(roast.url, screenshotUrl, aiKeys, scrapedContent, enrichment);
+        if (analysis.screenshotBlocked && screenshotUrl) {
+          screenshotUrl = null;
+          analysis = await generateWebsiteAnalysis(roast.url, null, aiKeys, scrapedContent, enrichment);
+        }
+      }
       
       // Validate analysis data
       validateAnalysis(analysis);
@@ -324,7 +360,7 @@ serve(async (req) => {
       // Update roast record with results
       console.log("Updating roast record with analysis results");
       const updateData = {
-        screenshot_url: finalScreenshotUrl,
+        screenshot_url: screenshotUrl,
         ai_analysis: analysis,
         status: 'completed',
         score: analysis.overallScore,
