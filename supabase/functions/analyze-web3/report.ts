@@ -117,7 +117,7 @@ ${SECTIONS.map((s) => `    "${s.key}": { "diagnosis": "2-4 short sentences: what
     "cta": "The primary button label, max 4 words"
   }
 }
-fixMap: 6 to 10 fixes, highest impact on conversions first, every one following the rules. Fewer real fixes beat padding the list with cosmetic ones.
+fixMap: 6 to 10 fixes, highest impact on conversions first, every one following the rules. Fewer real fixes beat padding the list with cosmetic ones. If you would describe the problem with "a bit", "slightly", "could be more" or "could benefit", it is not worth a fix: leave it out.
 
 ${hasShot ? "Use the screenshot for layout and visuals, and the scraped text for exact copy." : "No screenshot is available: judge from the scraped text only."}${pageContext}`;
 }
@@ -189,6 +189,13 @@ export function isInstruction(f: any): boolean {
 export function isCosmetic(f: any): boolean {
   return /\blogo\b|\bfavicon\b|cookie (?:banner|consent|bar|notice)|\bbeta\b.{0,20}\b(?:label|badge|tag)\b|brand colou?rs?/i.test(`${f?.issue ?? ""} ${f?.title ?? ""} ${f?.replaceWith ?? ""}`)
     || (/\b(?:nav|navigation|menu)\b/i.test(String(f?.issue ?? "")) && /\b(?:re)?order\w*|\bcombin\w*/i.test(String(f?.issue ?? "")));
+}
+
+// Hedged findings are padding: "The 'Our Services' headline could benefit
+// from a clearer...", "is a bit generic" x8 (roast.mangabeira.net, 2026-12-01).
+// deno-lint-ignore no-explicit-any
+export function isHedged(f: any): boolean {
+  return /\b(?:a bit|a little|slightly|somewhat|could be (?:more|a bit|slightly)|could benefit)\b/i.test(String(f?.issue ?? f?.title ?? ""));
 }
 
 // deno-lint-ignore no-explicit-any
@@ -315,7 +322,7 @@ export function mergeFull(free: any, full: any): any {
     suggestedFix: `${pasteText(f)}${f?.where ? ` (${f.where})` : ""}`,
     onPage: plain(f?.onPage), onPageType: String(f?.onPageType ?? "copy"),
     replaceWith: pasteText(f), where: String(f?.where ?? ""), effort: String(f?.effort ?? ""), why: plain(f?.why),
-  })).filter((f: any) => f.issue && f.replaceWith && !isCounterArtifact(f) && !isCosmetic(f) && !isInstruction(f))
+  })).filter((f: any) => f.issue && f.replaceWith && !isCounterArtifact(f) && !isCosmetic(f) && !isInstruction(f) && !isHedged(f))
     // gotoworld.today (an immigration blog, 2026-12-01): the full report still
     // asked for TVL, wallets and a "new Web3 page". Not this founder's page.
     .filter((f: any) => free.isWeb3 !== false || !/web3|\btvl\b|wallet|crypto|on-?chain|github|auditor|defi|blockchain/i.test(`${f.issue} ${f.replaceWith}`));
