@@ -42,19 +42,69 @@
       })();
     </script>
 
-    <!-- Google Tag Manager -->
-    <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-    new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-    j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-    'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-    })(window,document,'script','dataLayer','GTM-59L6ZZKM');</script>
-    <!-- End Google Tag Manager -->
-
-    <!-- Google tag (gtag.js) -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-DDHR0VPSE4"></script>
+    <!-- Consent and tag loader (manga-os-v4 docs/standards/third-party-scripts.md; Token Health Scan's opt-out model,
+         Gabriel 2026-11-30 "use the THS opt-out consent model, install the pixel").
+         Outside the EU/EEA/UK/CH list: Consent Mode v2 granted by default, every tag runs from the first visit, a notice
+         offers "Decline". Inside the list: denied by default and our own bar asks Accept/Decline. "Decline" (cookie
+         roast_consent=deny, 6 months) denies every storage at once and on every later page; "Accept" (roast_consent=allow)
+         grants. Declining takes away cookies, never measurement (rule 0): GA4 keeps cookieless pings and Clarity records
+         without cookies (consentv2 denied, queued here before GTM loads Clarity). Only the cookie-only pixels stop: X,
+         TikTok and the ChatGPT (OpenAI) pixel need ad_storage in GTM-59L6ZZKM; Google Ads follows Consent Mode itself.
+         Who is "inside": Google decides by IP for GA4 and GTM (region defaults below); for Clarity and the bar this page
+         uses the device time zone (at once) or Cloudflare's country (/cdn-cgi/trace), whichever says inside.
+         GTM and gtag.js load after the load event, two frames and the first idle moment, or at the first interaction,
+         whichever comes first (10 s safety net); never in the first paint. The bar is src/components/ConsentBar.tsx, the
+         shared code src/lib/consent.ts. -->
     <script>
       window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
+      window.gtag = window.gtag || function(){dataLayer.push(arguments);};
+      (function () {
+        var m = /(?:^|; )roast_consent=(deny|allow)/.exec(document.cookie), choice = m ? m[1] : null;
+        var all = function (v) { return { ad_storage: v, analytics_storage: v, ad_user_data: v, ad_personalization: v }; };
+        var list = ['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH'];
+        var tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+        var tzInside = /^(Europe\/(Vienna|Brussels|Sofia|Zagreb|Nicosia|Prague|Copenhagen|Tallinn|Helsinki|Mariehamn|Paris|Monaco|Berlin|Busingen|Athens|Budapest|Dublin|Rome|Vatican|San_Marino|Riga|Vilnius|Luxembourg|Malta|Amsterdam|Warsaw|Lisbon|Bucharest|Bratislava|Ljubljana|Madrid|Andorra|Stockholm|Oslo|Vaduz|London|Belfast|Guernsey|Jersey|Isle_of_Man|Gibraltar|Zurich)|Asia\/(Nicosia|Famagusta)|Atlantic\/(Reykjavik|Canary|Madeira|Azores|Faroe|Jan_Mayen)|Africa\/Ceuta|Arctic\/Longyearbyen|GB|GB-Eire|Eire|Iceland|Portugal|Poland)$/.test(tz);
+        var state = window.__roastConsent = { choice: choice, inside: tzInside, list: list, ready: null, global: null, loaded: false };
+        var denyClarity = function () { window.clarity('consentv2', { ad_Storage: 'denied', analytics_Storage: 'denied' }); };
+        window.clarity = window.clarity || function () { (window.clarity.q = window.clarity.q || []).push(arguments); };
+        if (choice === 'deny') gtag('consent', 'default', all('denied'));
+        else if (choice === 'allow') gtag('consent', 'default', all('granted'));
+        else {
+          gtag('consent', 'default', Object.assign(all('denied'), { region: list, wait_for_update: 500 }));
+          gtag('consent', 'default', state.global = all(tzInside ? 'denied' : 'granted'));
+        }
+        gtag('set', 'ads_data_redaction', true);
+        if (choice === 'deny' || (!choice && tzInside)) denyClarity();
+        // a refuser's page starts clean: any tool cookie or stored ad-click id left from before is removed before a tag
+        // loads (src/lib/consent.ts keeps the same list)
+        if (choice === 'deny') {
+          document.cookie.split('; ').forEach(function (c) {
+            var n = c.split('=')[0], h = location.hostname.replace(/^www\./, '');
+            if (/^(_ga|_gid|_gcl|_clck|_clsk|_ttp|_twclid|_tt_enable_cookie|ttcsid|muc_ads|personalization_id|guest_id|__oppref)/.test(n))
+              ['', '; Domain=.' + h, '; Domain=' + h].forEach(function (d) { document.cookie = n + '=; Max-Age=0; Path=/' + d; });
+          });
+          try { localStorage.removeItem('oppref'); } catch (e) {}
+        }
+        else if (choice === 'allow') window.clarity('consentv2', { ad_Storage: 'granted', analytics_Storage: 'granted' });
+        // Cloudflare's country for the visitors the time zone missed (a European IP on a device set elsewhere). The loader
+        // waits for it (at most 1.5 s), so the denied state is queued before GTM or Clarity run.
+        state.ready = (window.fetch ? fetch('/cdn-cgi/trace', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }) : Promise.resolve(''))
+          .then(function (t) {
+            var c = (/(?:^|\n)loc=([A-Z]{2})/.exec(t) || [])[1];
+            if (c && list.indexOf(c) >= 0 && !state.inside) {
+              state.inside = true;
+              if (!choice) {
+                // Before the loader runs nothing has read the queue yet, so the queued default itself turns to denied (GTM
+                // settles consent from the defaults before it reads queued updates: an update alone let pixels fire). Later,
+                // an update.
+                if (state.global && !state.loaded) for (var k in state.global) state.global[k] = 'denied';
+                else gtag('consent', 'update', all('denied'));
+                denyClarity();
+              }
+            }
+            return state.inside;
+          }, function () { return state.inside; });
+      })();
       gtag('js', new Date());
       // Lovable preview hosts and any other non-production host are marked
       // traffic_type=internal so the GA4 "Internal Traffic" data filter drops
@@ -84,6 +134,27 @@
       gtag('config', 'G-77SVSK807V', {
         linker: { domains: ['mangabeira.net'] }
       });
+      (function () {
+        var done = false;
+        function fire() {
+          if (done) return; done = true;
+          var go = function () { if (go.ran) return; go.ran = true; window.__roastConsent.loaded = true; load(); };
+          window.__roastConsent.ready.then(go, go); setTimeout(go, 1500);
+        }
+        function load() {
+          dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
+          var g = document.createElement('script'); g.async = true; g.src = 'https://www.googletagmanager.com/gtm.js?id=GTM-59L6ZZKM'; document.head.appendChild(g);
+          var a = document.createElement('script'); a.async = true; a.src = 'https://www.googletagmanager.com/gtag/js?id=G-DDHR0VPSE4'; document.head.appendChild(a);
+        }
+        function afterLoad() {
+          requestAnimationFrame(function () { requestAnimationFrame(function () {
+            if ('requestIdleCallback' in window) requestIdleCallback(fire, { timeout: 1500 }); else setTimeout(fire, 200);
+          }); });
+        }
+        ['pointerdown', 'keydown', 'scroll', 'touchstart'].forEach(function (e) { window.addEventListener(e, fire, { once: true, passive: true }); });
+        if (document.readyState === 'complete') afterLoad(); else window.addEventListener('load', afterLoad);
+        setTimeout(fire, 10000);
+      })();
     </script>
   </head>
 

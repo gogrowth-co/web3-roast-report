@@ -1,3 +1,5 @@
+import { adsAllowed } from '@/lib/consent';
+
 
 /**
  * Utility functions for Google Analytics tracking
@@ -58,8 +60,25 @@ export const trackSignUp = (method: string) => {
   });
 };
 
+// ChatGPT ads pixel (OpenAI). GTM-59L6ZZKM loads it only with ad consent (ad_storage), so window.oaiq exists only
+// then; every call here is a no-op otherwise. Purchases and checkouts go server-side (create-checkout, stripe-webhook).
+type Oaiq = (...args: unknown[]) => void;
+const oaiMeasure = (event: string, data: Record<string, unknown>, options?: Record<string, unknown>) => {
+  try {
+    const oaiq = (window as unknown as { oaiq?: Oaiq }).oaiq;
+    if (typeof oaiq === 'function') { if (options) oaiq('measure', event, data, options); else oaiq('measure', event, data); }
+  } catch (_) {
+    // measurement never breaks the page
+  }
+};
+
+// Route changes in this single-page app (the first page view is sent by the GTM tag that loads the pixel).
+export const trackOaiPageView = (path: string) =>
+  oaiMeasure('page_viewed', { type: 'contents', contents: [{ id: stripPrivateParams(path).split('?')[0], name: 'page', content_type: 'page' }] });
+
 // Track URL submission
 export const trackUrlSubmission = (url: string) => {
+  oaiMeasure('custom', { type: 'custom' }, { custom_event_name: 'scan_started' });
   trackEvent('url_submission', {
     url: url.replace(/^https?:\/\//, '').split('/')[0] // Only track domain for privacy
   });
@@ -77,6 +96,7 @@ export const trackBeginCheckout = () => {
 
 // Gave an email to get the full free report.
 export const trackGenerateLead = () => {
+  oaiMeasure('lead_created', { type: 'customer_action' });
   trackEvent('generate_lead', { lead_source: 'free_roast_report' });
 };
 
@@ -146,6 +166,9 @@ function readStoredOppref(): StoredOppref | null {
 
 export const captureOppref = () => {
   if (typeof window === 'undefined') return;
+  // The ad-click id is advertising storage: kept only where ad pixels may run (outside the EU/EEA/UK/CH list with
+  // no Decline, or after Accept). src/lib/consent.ts removes it on Decline.
+  if (!adsAllowed()) return;
   try {
     const oppref = new URLSearchParams(window.location.search).get('oppref');
     // First-touch only, but an EXPIRED stored value doesn't count as a

@@ -1,3 +1,4 @@
+import { ConsentLink } from '@/components/ConsentBar';
 
 import React from 'react';
 import { Separator } from "@/components/ui/separator";
@@ -70,6 +71,12 @@ const Footer = () => {
                 </li>
                 <li>
                   <Link to="/dashboard" className="text-gray-400 hover:text-white transition">Dashboard</Link>
+                </li>
+                <li>
+                  <Link to="/privacy" className="text-gray-400 hover:text-white transition">Privacy</Link>
+                </li>
+                <li>
+                  <ConsentLink className="text-gray-400 hover:text-white transition text-left" />
                 </li>
                 <li>
                   <a
