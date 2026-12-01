@@ -80,6 +80,12 @@ function pickFix(a: any): { issue: string; fix: string } | null {
     const s = String(sev ?? "").toLowerCase();
     return s.includes("high") || s.includes("crit") ? 0 : s.includes("med") || s.includes("imp") ? 1 : s.includes("low") || s.includes("min") ? 2 : 3;
   };
+  // Report v2: the first ship-today fix, with the text to paste.
+  const top = Array.isArray(a?.topFixes) ? a.topFixes.find((f: any) => f?.title && f?.replaceWith) : undefined;
+  if (top) {
+    const was = top.onPage && top.onPageType !== "missing" ? `Now: "${String(top.onPage)}". ` : "";
+    return { issue: String(top.title), fix: `${was}Replace with: "${String(top.replaceWith)}"${top.where ? ` (${top.where})` : ""}.` };
+  }
   const fixMap = Array.isArray(a?.rawAnalysis?.fixMap) ? a.rawAnalysis.fixMap : [];
   const fromMap = [...fixMap].filter((f) => f?.issue && f?.suggestedFix).sort((x, y) => rank(x.severity) - rank(y.severity))[0];
   if (fromMap) return { issue: String(fromMap.issue), fix: String(fromMap.suggestedFix) };

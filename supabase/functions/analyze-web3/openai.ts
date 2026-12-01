@@ -38,7 +38,7 @@ async function fetchWithRetry(
   }
 }
 
-interface ScrapedContent {
+export interface ScrapedContent {
   title: string;
   metaDescription: string;
   mainHeadline: string;
@@ -69,7 +69,7 @@ interface SocialSignal {
   handle?: string;
   mentionCount7d?: number;
 }
-interface EnrichmentData {
+export interface EnrichmentData {
   github: GithubSignal;
   social: SocialSignal;
 }
@@ -119,14 +119,27 @@ function buildProviderChain(keys: AiKeys) {
   return chain;
 }
 
-export async function generateWebsiteAnalysis(
-  url: string,
-  screenshotUrl: string | null,
-  aiKeys: AiKeys,
+// Animated counters and rotating words reach the scraper as debris: digit
+// rollers ("0 1 2 3 4 5 6 7 8 9"), currency rollers ("$ ¥ £ €"), suffix
+// rollers ("T K M B") and 20-digit runs. Caught 2026-12-01 on uniswap, aave
+// and pendle: the AI reported them as broken numbers. They become a marker.
+export function cleanScrapedText(t: string): string {
+  return String(t ?? '')
+    .replace(/(?:[$¥£€] ){2,}[$¥£€]?/g, ' ')
+    .replace(/\b(?:[TKMB] ){2,}[TKMB]\b/g, ' ')
+    .replace(/(?:\d[ .,]+){5,}\d?/g, ' [animated number] ')
+    .replace(/\d{20,}/g, '[animated number]')
+    .replace(/(?:\s*\[animated number\]\s*)+/g, ' [animated number] ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// The page facts every report call reads: scraped copy plus the verified
+// GitHub/X signal. Shared by the free report and the full report.
+export function buildPageContext(
   scrapedContent?: ScrapedContent,
   enrichment?: EnrichmentData
-): Promise<any> {
-  console.log("Starting AI analysis for URL:", url);
+): string {
 
   // Build context from scraped content
   let contentContext = '';
@@ -138,12 +151,12 @@ export async function generateWebsiteAnalysis(
     contentContext = `
 
 **Scraped Page Content:**
-- Page Title: ${scrapedContent.title}
+- Page Title: ${cleanScrapedText(scrapedContent.title)}
 - Meta Description: ${scrapedContent.metaDescription}
 - Main Headline (H1): ${scrapedContent.mainHeadline}
 - Sub-headlines: ${scrapedContent.subHeadlines.join(', ')}
 - CTA Buttons: ${scrapedContent.ctaTexts.join(', ')}
-- First 3000 characters of visible text: ${scrapedContent.visibleText}`;
+- First 3000 characters of visible text: ${cleanScrapedText(scrapedContent.visibleText)}`;
   }
 
   // Real data, not vibes -- only stated as a finding when the page actually
@@ -185,82 +198,15 @@ export async function generateWebsiteAnalysis(
 
 **Real Web3 Signal (verified, not inferred from the screenshot):**${enrichmentContext}
 
-Use this data directly in trustAndSocialProof and web3Relevance -- cite the actual numbers rather than guessing at "does this feel Web3-native." A linked-but-unverifiable signal is not evidence of anything and must not be cited as if it were. A genuinely missing GitHub/Twitter link is a real finding worth calling out.`;
-
-  const systemPrompt = `You are a Web3 landing page conversion expert. Your job is to deliver a no-fluff, brutally honest **CRO + UX teardown** for the page at ${url}.
-
-You're speaking directly to a founder or growth lead who wants the truth fast — what's working, what's broken, and what needs fixing ASAP.
-
-Apply modern conversion best practices *and* Web3-native credibility signals. No generic marketing fluff — focus on specifics that move the needle.
-
-Hammer on:
-- Messaging clarity (does it say what it does, fast?)
-- On-chain fluency (does it feel built by/for crypto people?)
-- Trust signals (proof, partners, wallet volume, etc.)
-- Call-to-action logic (is the CTA unmissable and desirable?)
-- Visual hierarchy and UX flow
-- Real Web3 proof points (protocols, token data, DAOs, etc.)
-
-Return your output in this exact structure — valid JSON only, nothing else:
-
-{
-  "heroSection": {
-    "score": <0–100>,
-    "severity": "high|medium|low",
-    "feedback": "Blunt, clear critique of the hero headline/subheadline/CTA. Does it speak to the right pain? Does it land?",
-    "quickWin": "One sentence, at most 20 words: the single most valuable change for this section, written as an instruction (e.g. \'Name the product and the outcome in the headline\')."
-  },
-  "trustAndSocialProof": {
-    "score": <0–100>,
-    "severity": "high|medium|low",
-    "feedback": "Does this page earn trust or just assume it? Are logos, metrics, or partner mentions doing any heavy lifting?",
-    "quickWin": "One sentence, at most 20 words: the single most valuable change for this section, written as an instruction (e.g. \'Name the product and the outcome in the headline\')."
-  },
-  "messagingClarity": {
-    "score": <0–100>,
-    "severity": "high|medium|low",
-    "feedback": "Call out vague claims, buzzwords, or missing buyer context. Reward crisp, direct copy.",
-    "quickWin": "One sentence, at most 20 words: the single most valuable change for this section, written as an instruction (e.g. \'Name the product and the outcome in the headline\')."
-  },
-  "ctaStrategy": {
-    "score": <0–100>,
-    "severity": "high|medium|low",
-    "feedback": "Is the CTA obvious, valuable, and above the fold? Does it push the visitor toward a real outcome?",
-    "quickWin": "One sentence, at most 20 words: the single most valuable change for this section, written as an instruction (e.g. \'Name the product and the outcome in the headline\')."
-  },
-  "visualFlow": {
-    "score": <0–100>,
-    "severity": "high|medium|low",
-    "feedback": "Is the page scannable and logically structured, or a chaotic scroll-fest? Mention layout and mobile UX.",
-    "quickWin": "One sentence, at most 20 words: the single most valuable change for this section, written as an instruction (e.g. \'Name the product and the outcome in the headline\')."
-  },
-  "web3Relevance": {
-    "score": <0–100>,
-    "severity": "high|medium|low",
-    "feedback": "Does this actually feel Web3-native or just tack on crypto lingo? Mention any token data, wallet connection logic, governance, etc.",
-    "quickWin": "One sentence, at most 20 words: the single most valuable change for this section, written as an instruction (e.g. \'Name the product and the outcome in the headline\')."
-  },
-  "fixMap": [
-    {
-      "issue": "Clear one-liner of what's broken or unclear",
-      "severity": "high|medium|low",
-      "suggestedFix": "A direct rewrite or tactical UI/UX fix"
-    }
-  ],
-  "suggestedRewrite": {
-    "headline": "Only include if the original headline is weak. Suggest a sharper version.",
-    "subheadline": "Rewrite to be more pain-aware, benefit-driven, or relevant to a Web3 builder."
-  },
-  "overallScore": <0–100>,
-  "screenshotBlocked": <true only if the screenshot shows a CAPTCHA, bot check, "unusual traffic", access-denied or browser error page instead of the site; otherwise false>
+Use this data directly for trust and Web3 credibility -- cite the actual numbers rather than guessing at "does this feel Web3-native." A linked-but-unverifiable signal is not evidence of anything and must not be cited as if it were. A genuinely missing GitHub/Twitter link is a real finding worth calling out.`;
+  return `${contentContext}${realDataBlock}`;
 }
 
-Tone: Candid. Tactical. No filler. Write like a smart Web3 founder is reading this and wants signal, not fluff.
-
-The page is the founder's site, not our scanner's view of it: if the screenshot is a CAPTCHA, bot check or error page, set "screenshotBlocked": true, never critique or score the CAPTCHA, and judge every section from the scraped text content alone.
-
-${screenshotUrl ? `Use BOTH the screenshot (${screenshotUrl}) for visual analysis AND the scraped text content for precise copy analysis.` : 'No screenshot could be captured for this page. Base the analysis on the scraped text content, and score visual categories from what the copy and structure show.'}${contentContext}${realDataBlock}`;
-
+// One JSON reply through the provider chain (Gemini key 1, key 2, then
+// OpenRouter). A reply that is not parseable JSON counts as that provider
+// failing. Returns the parsed object.
+// deno-lint-ignore no-explicit-any
+export async function callModel(systemPrompt: string, userText: string, screenshotUrl: string | null, aiKeys: AiKeys, label: string, geminiEffort?: 'none' | 'low'): Promise<any> {
   const providers = buildProviderChain(aiKeys);
   if (providers.length === 0) {
     throw new Error('No AI provider configured. Set GEMINI_API_KEY (or OPENROUTER_API_KEY).');
@@ -269,14 +215,14 @@ ${screenshotUrl ? `Use BOTH the screenshot (${screenshotUrl}) for visual analysi
   const requestBody = {
     // JSON mode: the model can only return a valid JSON object.
     response_format: { type: "json_object" },
+    // Low temperature: the same page should get the same advice.
+    temperature: 0.2,
     messages: [
       { role: "system", content: systemPrompt },
       {
         role: "user",
         content: [
-          screenshotUrl
-            ? { type: "text", text: `Analyze this Web3 landing page at ${url}. Use the screenshot for visual analysis and the scraped content for precise text analysis.` }
-            : { type: "text", text: `Analyze this Web3 landing page at ${url} from the scraped content (no screenshot available).` },
+          { type: "text", text: userText },
           ...(screenshotUrl ? [{ type: "image_url", image_url: { url: screenshotUrl } }] : []),
         ]
       }
@@ -296,7 +242,7 @@ ${screenshotUrl ? `Use BOTH the screenshot (${screenshotUrl}) for visual analysi
           'Authorization': `Bearer ${provider.key}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ model: provider.model, ...requestBody, ...provider.extra }),
+        body: JSON.stringify({ model: provider.model, ...requestBody, ...provider.extra, ...(geminiEffort && provider.name.startsWith('gemini') ? { reasoning_effort: geminiEffort } : {}) }),
       });
 
       const candidate = await aiResponse.json();
@@ -309,7 +255,7 @@ ${screenshotUrl ? `Use BOTH the screenshot (${screenshotUrl}) for visual analysi
       JSON.parse(extractJsonObject(candidate.choices[0].message.content.trim()));
 
       aiData = candidate;
-      console.log(`timing ai_ms=${Date.now() - aiStartedAt} provider=${provider.name}`);
+      console.log(`timing ai_ms=${Date.now() - aiStartedAt} call=${label} provider=${provider.name}`);
       console.log(`Analysis completed successfully via ${provider.name}`);
       break;
     } catch (providerError) {
@@ -322,85 +268,7 @@ ${screenshotUrl ? `Use BOTH the screenshot (${screenshotUrl}) for visual analysi
   if (!aiData) {
     throw new Error(`All AI providers failed. ${providerErrors.join(' | ')}`);
   }
-
-  try {
-    
-    let analysis;
-    try {
-      const content = aiData.choices[0].message.content.trim();
-      
-      // Fences, preambles and stray trailing characters all happen; take the
-      // first complete JSON object rather than parsing the whole reply.
-      analysis = JSON.parse(extractJsonObject(content));
-      console.log("Analysis parsed successfully");
-      
-      // Transform the new format to be compatible with the frontend
-      const transformedAnalysis = {
-        overallScore: analysis.overallScore,
-        categoryScores: {
-          "Hero Section": analysis.heroSection.score,
-          "Trust & Social Proof": analysis.trustAndSocialProof.score,
-          "Messaging Clarity": analysis.messagingClarity.score,
-          "CTA Strategy": analysis.ctaStrategy.score,
-          "Visual Flow": analysis.visualFlow.score,
-          "Web3 Relevance": analysis.web3Relevance.score
-        },
-        feedback: [
-          {
-            category: "Hero Section",
-            severity: analysis.heroSection.severity,
-            feedback: analysis.heroSection.feedback,
-            quickWin: typeof analysis.heroSection.quickWin === "string" ? analysis.heroSection.quickWin : undefined
-          },
-          {
-            category: "Trust & Social Proof",
-            severity: analysis.trustAndSocialProof.severity,
-            feedback: analysis.trustAndSocialProof.feedback,
-            quickWin: typeof analysis.trustAndSocialProof.quickWin === "string" ? analysis.trustAndSocialProof.quickWin : undefined
-          },
-          {
-            category: "Messaging Clarity",
-            severity: analysis.messagingClarity.severity,
-            feedback: analysis.messagingClarity.feedback,
-            quickWin: typeof analysis.messagingClarity.quickWin === "string" ? analysis.messagingClarity.quickWin : undefined
-          },
-          {
-            category: "CTA Strategy",
-            severity: analysis.ctaStrategy.severity,
-            feedback: analysis.ctaStrategy.feedback,
-            quickWin: typeof analysis.ctaStrategy.quickWin === "string" ? analysis.ctaStrategy.quickWin : undefined
-          },
-          {
-            category: "Visual Flow",
-            severity: analysis.visualFlow.severity,
-            feedback: analysis.visualFlow.feedback,
-            quickWin: typeof analysis.visualFlow.quickWin === "string" ? analysis.visualFlow.quickWin : undefined
-          },
-          {
-            category: "Web3 Relevance",
-            severity: analysis.web3Relevance.severity,
-            feedback: analysis.web3Relevance.feedback,
-            quickWin: typeof analysis.web3Relevance.quickWin === "string" ? analysis.web3Relevance.quickWin : undefined
-          }
-        ],
-        screenshotBlocked: analysis.screenshotBlocked === true,
-        // Include original data for advanced use
-        rawAnalysis: analysis
-      };
-      
-      // Replace the analysis with our transformed version
-      return transformedAnalysis;
-      
-    } catch (parseError) {
-      console.error("Failed to parse AI response:", parseError, aiData.choices[0].message.content);
-      const errorMsg = parseError instanceof Error ? parseError.message : 'Unknown parse error';
-      throw new Error(`Failed to parse analysis response: ${errorMsg}`);
-    }
-  } catch (error) {
-    console.error("OpenAI API error:", error);
-    const errorMsg = error instanceof Error ? error.message : 'Unknown error';
-    throw new Error(`OpenAI API error: ${errorMsg}`);
-  }
+  return JSON.parse(extractJsonObject(aiData.choices[0].message.content.trim()));
 }
 
 // Function to validate analysis data

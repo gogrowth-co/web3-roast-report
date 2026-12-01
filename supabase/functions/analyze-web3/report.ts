@@ -1,0 +1,211 @@
+// The roast in two calls that run at the same time (2026-12-01):
+//   free report: 5-second read, 3 ship-today fixes, a verdict + quick win and
+//                a score per section. Short, so it lands first and the page
+//                shows it while the full report is still being written.
+//   full report: the full diagnosis per section, every fix ranked, the hero
+//                rewrite. Shown once the visitor unlocks it.
+// The method is Peep Laja's message teardown (Wynter "Do you even
+// resonate"), adapted to Web3 pages. Every fix quotes the page and hands
+// over the finished text; a code check sends generic fixes back once.
+import { callModel, cleanScrapedText, type AiKeys, type ScrapedContent } from "./openai.ts";
+
+export const SECTIONS = [
+  { key: "heroSection", name: "Hero Section", weight: 25 },
+  { key: "messagingClarity", name: "Messaging Clarity", weight: 20 },
+  { key: "trustAndSocialProof", name: "Trust & Social Proof", weight: 20 },
+  { key: "ctaStrategy", name: "CTA Strategy", weight: 15 },
+  { key: "visualFlow", name: "Visual Flow", weight: 10 },
+  { key: "web3Relevance", name: "Web3 Relevance", weight: 10 },
+] as const;
+
+const LENS = `How a first-time visitor reads a Web3 page (check every one against THIS page):
+1. Five-second test: in 5 seconds, without scrolling, can a visitor say WHAT it is in plain category words (a DEX, a lending protocol, a wallet, an L2, a launchpad, a bridge), WHO it is for, and WHAT they get? The category comes before the slogan. "Compete like you mean it" loses to "All-in-one HR software".
+2. The real alternative: name what the visitor would use instead (Uniswap, Aave, MetaMask, a CEX, doing it by hand) and say why this one. No differentiation = no reason to switch.
+3. Proof next to every claim: TVL, volume or users with a date, a NAMED auditor with a link, years live, chains, named backers or integrations. A counter that shows 0, "$-" or animates from zero is broken proof. Only giant logos can scare off small users.
+4. Show the product: the real app UI (swap box, dashboard, vault page) above the fold beats 3D coins, orbs and abstract art.
+5. Words: subheads must carry a benefit ("Deliver at every step" carries nothing). Coined terms ("restaking", "intent-centric", "chain abstraction", "liquid yield") are defined in one line or dropped. "The new way to X" must say what the old way was.
+6. One primary CTA with an honest label, and the page says what happens after the click. Connecting a wallet must not be the only door: let visitors see rates, docs or a demo first.
+7. Doubts answered above the fold: audited by whom, custodial or not, fees, chains and wallets supported, token or KYC required.
+8. Attention path: headline, then proof, then CTA, in one line of sight. Airdrop banners, price tickers, cookie walls and side CTAs that compete with the main one lose cold visitors.
+9. Audience words: speak to one reader (traders, LPs, builders, institutions) in their vocabulary.
+
+Our scanner captures the page the moment it loads. Animated counters can show 0, "$0.00M" or "[animated number]", and rotating headline words run together ("TradingHedgingEarning"). That is our capture, not what a visitor sees: never call those numbers broken or the headline a word cloud. Judge the words and numbers a visitor would see once the page settles.`;
+
+const FIX_RULES = `Rules for every fix:
+- "onPage" quotes what is on the page NOW: the exact copy from the scraped text or screenshot (onPageType "copy"), a precise description of the element (onPageType "visual"), or "Nothing: the page has no ..." (onPageType "missing").
+- "replaceWith" is the finished thing, ready to paste: the actual headline, subhead, button label, proof line or FAQ answer; for a visual, the exact asset ("Screenshot of the swap box with ETH to USDC filled in"). Never an instruction like "make it clearer".
+- Use only facts that appear on the page or in the verified data. When a fact you need is not there, write a bracketed placeholder ([TVL as of today], [auditor name]). Never invent numbers, auditors, partners or users.
+- Banned in replaceWith and quickWin: "clearly state", "benefit-driven", "compelling", "consider", "optimize", "enhance", "leverage", "improve the", "value proposition", "more engaging", "user-friendly", "seamless".
+- "effort" is honest: "5 min" (copy swap), "1 hour" (new section, real numbers), "1 day" (new asset, page change).
+- Write to the founder in plain words. No em dashes.`;
+
+const SCORE_BANDS = `Section scores, same scale every time: 0-30 broken or missing, 31-50 weak, 51-70 works with gaps, 71-85 good, 86-100 hard to improve. A visitor who cannot tell what it is caps Hero Section and Messaging Clarity at 40.`;
+
+function freePrompt(url: string, hasShot: boolean, pageContext: string) {
+  return `You audit the landing page at ${url} for its founder. The founder gets this free report first and must be able to ship your top fixes TODAY.
+
+${LENS}
+
+${FIX_RULES}
+
+${SCORE_BANDS}
+
+The page is the founder's site, not our scanner's view of it: if the screenshot is a CAPTCHA, bot check or error page, set "screenshotBlocked": true, never critique the CAPTCHA, and judge from the scraped text alone. If the page is not a Web3 project at all, set "isWeb3": false and still audit it for its own goal.
+
+Return valid JSON only:
+{
+  "screenshotBlocked": false,
+  "isWeb3": true,
+  "fiveSecond": {
+    "readsAs": "What a first-time visitor would say this is after 5 seconds, in their own words (max 20 words), or 'Unclear'",
+    "pass": true,
+    "missing": "What they could not tell (what it is, who it is for, what they get), or '' if nothing"
+  },
+  "topFixes": [
+    { "title": "The problem in max 8 words", "onPage": "...", "onPageType": "copy|visual|missing", "replaceWith": "...", "where": "Exactly where it goes (e.g. hero headline, under the Launch App button)", "effort": "5 min|1 hour|1 day", "why": "What the visitor gains, one sentence" }
+  ],
+  "sections": {
+${SECTIONS.map((s) => `    "${s.key}": { "score": 0, "severity": "high|medium|low", "verdict": "One sentence on what is wrong or right here, quoting the page", "quickWin": "Max 20 words: change \\"<what is there>\\" to \\"<new text>\\", or add \\"<exact text>\\" <where>" }`).join(",\n")}
+  }
+}
+Exactly 3 topFixes, ranked by impact on a first-time visitor divided by effort. If the five-second test fails, fix 1 is the hero headline.
+
+${hasShot ? "Use the screenshot for what is visible above the fold and the layout, and the scraped text for exact copy." : "No screenshot is available: judge from the scraped text and say nothing about colours or images you cannot see."}${pageContext}`;
+}
+
+function fullPrompt(url: string, hasShot: boolean, pageContext: string) {
+  return `You write the full landing page teardown for the founder of ${url}. They already have a short free report; this is the complete one they unlocked.
+
+${LENS}
+
+${FIX_RULES}
+
+Return valid JSON only:
+{
+  "sections": {
+${SECTIONS.map((s) => `    "${s.key}": { "diagnosis": "3-5 sentences: what a first-time visitor sees here, quoting the page, why it costs conversions, and what good looks like for this project" }`).join(",\n")}
+  },
+  "fixMap": [
+    { "issue": "The problem in one line", "severity": "high|medium|low", "onPage": "...", "onPageType": "copy|visual|missing", "replaceWith": "...", "where": "...", "effort": "5 min|1 hour|1 day", "why": "One sentence" }
+  ],
+  "suggestedRewrite": {
+    "headline": "A new hero headline: category + outcome, max 10 words",
+    "subheadline": "Who it is for and the proof, max 25 words",
+    "cta": "The primary button label, max 4 words"
+  }
+}
+fixMap: 6 to 10 fixes, highest impact first, every one following the rules.
+
+${hasShot ? "Use the screenshot for layout and visuals, and the scraped text for exact copy." : "No screenshot is available: judge from the scraped text only."}${pageContext}`;
+}
+
+const BANNED = /\b(clearly (state|communicate|explain|articulate)|benefit[- ]driven|compelling|consider (adding|using|including)|optimi[sz]e|enhance|leverage|improve (the|your)|value proposition|more engaging|user[- ]friendly|seamless)\b/i;
+
+const norm = (t: string) => t.toLowerCase().replace(/[“”"'‘’`]/g, "").replace(/\s+/g, " ").trim();
+
+// deno-lint-ignore no-explicit-any
+export function checkFixes(fixes: any[], pageText: string, soft: string[] = []): string[] {
+  const problems: string[] = [];
+  const page = norm(pageText);
+  (fixes ?? []).forEach((f, i) => {
+    const n = `fix ${i + 1}`;
+    const rw = String(f?.replaceWith ?? "");
+    if (!f?.onPage || String(f.onPage).trim().length < 3) problems.push(`${n}: "onPage" is empty; quote what is on the page now`);
+    if (rw.trim().length < 12) problems.push(`${n}: "replaceWith" is not finished text ready to paste`);
+    // "$0.00M Total Value Locked": our capture caught an animated counter at
+    // zero (pendle.finance, 2026-12-01). Not a finding.
+    if (/\$\s?0(?:\.0+)?\s?[KMB]\b|\b0\.00\b/.test(String(f?.onPage ?? "")) || /broken (proof|numbers|counters|stats)/i.test(String(f?.title ?? ""))) problems.push(`${n}: quotes a counter showing zero; that is our scanner catching an animation at load, not what visitors see. Drop this fix and pick another`);
+    if (BANNED.test(rw)) problems.push(`${n}: "replaceWith" uses a banned generic phrase ("${rw.match(BANNED)?.[0]}"); write the actual text`);
+    if (f?.onPageType === "copy" && page.length > 200) {
+      const q = norm(String(f.onPage ?? "")).slice(0, 40);
+      if (q.length >= 8 && !page.includes(q)) soft.push(`${n}: "onPage" quote "${String(f.onPage).slice(0, 60)}" is not on the page; quote the page exactly or mark it "visual"`);
+    }
+  });
+  return problems;
+}
+
+export function pageTextOf(s?: ScrapedContent): string {
+  if (!s || s.blocked || !s.success) return "";
+  return cleanScrapedText([s.title, s.metaDescription, s.mainHeadline, ...(s.subHeadlines ?? []), ...(s.ctaTexts ?? []), s.visibleText].join(" "));
+}
+
+const clampScore = (v: unknown) => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
+const sev = (v: unknown) => (v === "high" || v === "medium" || v === "low" ? v : "medium");
+
+// The free report in the stored shape the results page already reads
+// (overallScore, categoryScores, feedback[]), plus topFixes and fiveSecond.
+// The overall score is the weighted mean, computed here so it is stable.
+// deno-lint-ignore no-explicit-any
+export async function generateFreeReport(url: string, screenshotUrl: string | null, pageContext: string, scraped: ScrapedContent | undefined, aiKeys: AiKeys): Promise<any> {
+  const system = freePrompt(url, !!screenshotUrl, pageContext);
+  const ask = `Audit ${url}.`;
+  // No thinking on the free call: it is the one the visitor waits for.
+  let r = await callModel(system, ask, screenshotUrl, aiKeys, "free", "none");
+  const soft: string[] = [];
+  const problems = checkFixes(r?.topFixes ?? [], pageTextOf(scraped), soft);
+  if (soft.length) console.warn("Free report quotes not found on the page:", soft.join(" | "));
+  if (problems.length > 0 && !r?.screenshotBlocked) {
+    console.warn("Free report fixes sent back:", problems.join(" | "));
+    try {
+      r = await callModel(system, `${ask}\nYour previous answer broke these rules:\n- ${problems.join("\n- ")}\nReturn the whole JSON again with every fix following the rules.`, screenshotUrl, aiKeys, "free-retry", "none");
+    } catch (e) {
+      console.error("Free report retry failed, keeping the first answer:", e instanceof Error ? e.message : e);
+    }
+  }
+  const sections = r?.sections ?? {};
+  const categoryScores: Record<string, number> = {};
+  let weighted = 0;
+  const feedback = SECTIONS.map((s) => {
+    const x = sections[s.key] ?? {};
+    const score = clampScore(x.score);
+    categoryScores[s.name] = score;
+    weighted += score * s.weight;
+    return { category: s.name, severity: sev(x.severity), feedback: String(x.verdict ?? ""), verdict: String(x.verdict ?? ""), quickWin: typeof x.quickWin === "string" ? x.quickWin : undefined };
+  });
+  const topFixes = (Array.isArray(r?.topFixes) ? r.topFixes : []).slice(0, 3).map((f: any) => ({
+    title: String(f?.title ?? ""), onPage: String(f?.onPage ?? "").replace(/^(Main Headline \(H1\)|Sub-headlines|Page Title|Meta Description|CTA Buttons):\s*/i, ""), onPageType: String(f?.onPageType ?? "copy"),
+    replaceWith: String(f?.replaceWith ?? ""), where: String(f?.where ?? ""), effort: String(f?.effort ?? ""), why: String(f?.why ?? ""),
+  }));
+  return {
+    reportVersion: 2,
+    stage: "free",
+    fullPending: true,
+    screenshotBlocked: r?.screenshotBlocked === true,
+    isWeb3: r?.isWeb3 !== false,
+    fiveSecond: r?.fiveSecond ?? null,
+    topFixes,
+    overallScore: Math.round(weighted / 100),
+    categoryScores,
+    feedback,
+    rawAnalysis: { fixMap: [], suggestedRewrite: {} },
+  };
+}
+
+// deno-lint-ignore no-explicit-any
+export async function generateFullReport(url: string, screenshotUrl: string | null, pageContext: string, aiKeys: AiKeys): Promise<any> {
+  return await callModel(fullPrompt(url, !!screenshotUrl, pageContext), `Write the full teardown of ${url}.`, screenshotUrl, aiKeys, "full");
+}
+
+// Folds the full report into the stored free report.
+// deno-lint-ignore no-explicit-any
+export function mergeFull(free: any, full: any): any {
+  const sections = full?.sections ?? {};
+  const feedback = (free.feedback ?? []).map((f: any) => {
+    const s = SECTIONS.find((x) => x.name === f.category);
+    const d = s ? sections[s.key]?.diagnosis : undefined;
+    return typeof d === "string" && d.trim() ? { ...f, feedback: d } : f;
+  });
+  const fixMap = (Array.isArray(full?.fixMap) ? full.fixMap : []).map((f: any) => ({
+    issue: String(f?.issue ?? ""), severity: sev(f?.severity),
+    suggestedFix: `${String(f?.replaceWith ?? "")}${f?.where ? ` (${f.where})` : ""}`,
+    onPage: String(f?.onPage ?? ""), onPageType: String(f?.onPageType ?? "copy"),
+    replaceWith: String(f?.replaceWith ?? ""), where: String(f?.where ?? ""), effort: String(f?.effort ?? ""), why: String(f?.why ?? ""),
+  })).filter((f: any) => f.issue && f.replaceWith);
+  return {
+    ...free,
+    stage: "full",
+    fullPending: false,
+    feedback,
+    rawAnalysis: { ...(free.rawAnalysis ?? {}), fixMap, suggestedRewrite: full?.suggestedRewrite ?? {} },
+  };
+}

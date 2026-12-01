@@ -46,7 +46,7 @@ const FeedbackSection = ({ findings, locked = false, lockedSlot, fixCount = 0, h
         <CardContent>
           {ranked.length > 0 ? (
             ranked.map((finding, index) => (
-              <FeedbackItem key={index} {...finding} feedback={firstSentence(finding.feedback)} />
+              <FeedbackItem key={index} {...finding} feedback={finding.verdict || firstSentence(finding.feedback)} />
             ))
           ) : (
             <p className="text-gray-400">No feedback items available</p>

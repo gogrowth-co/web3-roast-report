@@ -18,9 +18,11 @@ interface ScoreSummaryProps {
   onSignUp?: () => void;
   onEmailSubmit?: (email: string) => Promise<boolean>;
   showOverallPerformance?: boolean;
+  // The full report is still being written (report v2, stage 2).
+  fullPending?: boolean;
 }
 
-const ScoreSummary = ({ score, categories, summary, rawAnalysis, isAnonymous = false, user = null, onSignUp, onEmailSubmit, showOverallPerformance = true }: ScoreSummaryProps) => {
+const ScoreSummary = ({ score, categories, summary, rawAnalysis, isAnonymous = false, user = null, onSignUp, onEmailSubmit, showOverallPerformance = true, fullPending = false }: ScoreSummaryProps) => {
   // Generate performance overview that highlights strengths and weaknesses
   const getPerformanceSummary = () => {
     // Find top category and weakest category
@@ -110,9 +112,13 @@ const ScoreSummary = ({ score, categories, summary, rawAnalysis, isAnonymous = f
                     <div key={idx} className="ml-7 space-y-2 pb-4 border-b border-zinc-800 last:border-0">
                       <p className="text-gray-200 font-medium">{item.issue}</p>
                       <div className="bg-zinc-800/50 p-3 rounded-md">
+                        {item.onPage && item.onPageType !== 'missing' && (
+                          <p className="text-xs text-gray-500 mb-1">Now: {item.onPageType === 'copy' ? `"${item.onPage}"` : item.onPage}</p>
+                        )}
                         <p className="text-sm text-gray-300">
                           <span className="font-medium text-green-400">Fix: </span>
                           {item.suggestedFix}
+                          {item.effort && <span className="ml-2 text-xs text-gray-500">({item.effort})</span>}
                         </p>
                       </div>
                     </div>
@@ -130,9 +136,13 @@ const ScoreSummary = ({ score, categories, summary, rawAnalysis, isAnonymous = f
                     <div key={idx} className="ml-7 space-y-2 pb-4 border-b border-zinc-800 last:border-0">
                       <p className="text-gray-200 font-medium">{item.issue}</p>
                       <div className="bg-zinc-800/50 p-3 rounded-md">
+                        {item.onPage && item.onPageType !== 'missing' && (
+                          <p className="text-xs text-gray-500 mb-1">Now: {item.onPageType === 'copy' ? `"${item.onPage}"` : item.onPage}</p>
+                        )}
                         <p className="text-sm text-gray-300">
                           <span className="font-medium text-green-400">Fix: </span>
                           {item.suggestedFix}
+                          {item.effort && <span className="ml-2 text-xs text-gray-500">({item.effort})</span>}
                         </p>
                       </div>
                     </div>
@@ -150,9 +160,13 @@ const ScoreSummary = ({ score, categories, summary, rawAnalysis, isAnonymous = f
                     <div key={idx} className="ml-7 space-y-2 pb-4 border-b border-zinc-800 last:border-0">
                       <p className="text-gray-200 font-medium">{item.issue}</p>
                       <div className="bg-zinc-800/50 p-3 rounded-md">
+                        {item.onPage && item.onPageType !== 'missing' && (
+                          <p className="text-xs text-gray-500 mb-1">Now: {item.onPageType === 'copy' ? `"${item.onPage}"` : item.onPage}</p>
+                        )}
                         <p className="text-sm text-gray-300">
                           <span className="font-medium text-green-400">Fix: </span>
                           {item.suggestedFix}
+                          {item.effort && <span className="ml-2 text-xs text-gray-500">({item.effort})</span>}
                         </p>
                       </div>
                     </div>
@@ -160,7 +174,11 @@ const ScoreSummary = ({ score, categories, summary, rawAnalysis, isAnonymous = f
                 </div>
               )}
 
-              {recommendations.high.length === 0 && recommendations.medium.length === 0 && recommendations.low.length === 0 && (
+              {fullPending && (
+                <p className="text-gray-400 text-center py-6 animate-pulse">Writing your full fix list. It appears here in a few seconds.</p>
+              )}
+
+              {!fullPending && recommendations.high.length === 0 && recommendations.medium.length === 0 && recommendations.low.length === 0 && (
                 <div className="text-center py-6">
                   <CheckCircle2 className="h-12 w-12 text-green-500 mx-auto mb-3" />
                   <p className="text-gray-400">No specific issues identified. Your landing page is performing well!</p>

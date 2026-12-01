@@ -155,8 +155,16 @@ export const useRoastStatus = (roastId: string) => {
     },
     // Poll every 3 seconds until the report is complete (it never changes
     // after that). 'failed' keeps polling so a Retry is picked up.
-    refetchInterval: (query) =>
-      (query.state.data as { status?: string } | undefined)?.status === 'completed' ? false : 3000,
+    // Report v2 lands in two stages: keep polling while the full report is
+    // still being written (fullPending), for at most 3 minutes after the free
+    // report, so a killed run never polls forever.
+    refetchInterval: (query) => {
+      const d = query.state.data as { status?: string; completed_at?: string | null; ai_analysis?: { fullPending?: boolean } | null } | undefined;
+      if (d?.status !== 'completed') return 3000;
+      const pending = d.ai_analysis?.fullPending === true;
+      const age = Date.now() - Date.parse(d.completed_at ?? '');
+      return pending && !(age > 3 * 60 * 1000) ? 3000 : false;
+    },
     // Keep polling when the visitor switches tabs during the run, so the
     // report is ready when they come back.
     refetchIntervalInBackground: true,

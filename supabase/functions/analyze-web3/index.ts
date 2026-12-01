@@ -5,7 +5,8 @@ import "https://deno.land/x/xhr@0.1.0/mod.ts"
 import { isPublicWebUrl } from "../_shared/url.ts";
 import { corsHeaders, handleErrorResponse, validateEnvironmentVars, updateRoastStatus, validateRequest } from "./utils.ts";
 import { captureAndStoreScreenshot } from "./screenshot.ts";
-import { generateWebsiteAnalysis, validateAnalysis } from "./openai.ts";
+import { buildPageContext, validateAnalysis } from "./openai.ts";
+import { generateFreeReport, generateFullReport, mergeFull } from "./report.ts";
 import { scrapeWebsiteContent } from "./scraper.ts";
 import { fetchEnrichment } from "./enrichment.ts";
 
@@ -312,7 +313,19 @@ serve(async (req) => {
           console.error("Screenshot unavailable, continuing without it:", screenshotError instanceof Error ? screenshotError.message : screenshotError);
           return null;
         });
-      const [scrapedContent, finalScreenshotUrl, enrichment] = await Promise.all([scrapeP, shotP, enrichP]);
+      const [scrapedContent, enrichment] = await Promise.all([scrapeP, enrichP]);
+      const aiKeys = { geminiApiKey, geminiApiKey2, openRouterApiKey };
+      const pageContext = buildPageContext(scrapedContent, enrichment);
+      // The free report needs only the top of the page, and Firecrawl's
+      // picture of it arrives with the page text and is verified (same
+      // render, checked for a bot wall). Start the free report on it now
+      // instead of waiting for the full-page screenshot (8-21 s).
+      const earlyShot = !scrapedContent.blocked && scrapedContent.screenshotUrl ? scrapedContent.screenshotUrl : null;
+      const earlyFree: Promise<any> | null = earlyShot
+        ? generateFreeReport(roast.url, earlyShot, pageContext, scrapedContent, aiKeys)
+        : null;
+      earlyFree?.catch(() => {});
+      const finalScreenshotUrl = await shotP;
       console.log("Enrichment:", JSON.stringify(enrichment));
 
       // Both scanners shown a bot check: there is nothing of the site to
@@ -324,9 +337,29 @@ serve(async (req) => {
         throw new Error(BOT_CHECK);
       }
 
-      const aiKeys = { geminiApiKey, geminiApiKey2, openRouterApiKey };
       let screenshotUrl = finalScreenshotUrl;
-      let analysis = await generateWebsiteAnalysis(roast.url, screenshotUrl, aiKeys, scrapedContent, enrichment);
+      // Free and full report start together; the free one is short and lands
+      // first, so the visitor sees it while the full one is still written.
+      const t1 = Date.now();
+      let fullP: Promise<any> = Promise.resolve(null);
+      const start = (shot: string | null) => {
+        fullP.catch(() => {});
+        fullP = generateFullReport(roast.url, shot, pageContext, aiKeys);
+        fullP.catch(() => {});
+        return generateFreeReport(roast.url, shot, pageContext, scrapedContent, aiKeys);
+      };
+      let analysis: any = null;
+      if (earlyFree) {
+        // The full report gets the full-page screenshot.
+        fullP = generateFullReport(roast.url, screenshotUrl ?? earlyShot, pageContext, aiKeys);
+        fullP.catch(() => {});
+        analysis = await earlyFree.catch((e) => {
+          console.error("Early free report failed, running it on the final screenshot:", e instanceof Error ? e.message : e);
+          return null;
+        });
+        if (analysis) scan.freeShot = 'firecrawl (early)';
+      }
+      if (!analysis) analysis = await start(screenshotUrl);
 
       // Last line: the model saw a bot check in the screenshot (an
       // unverified ScreenshotOne hedge can be walled). Swap in Firecrawl's
@@ -354,34 +387,42 @@ serve(async (req) => {
             console.error("Verified screenshot swap failed, judging text only:", e instanceof Error ? e.message : e);
           }
         }
-        analysis = await generateWebsiteAnalysis(roast.url, screenshotUrl, aiKeys, scrapedContent, enrichment);
+        analysis = await start(screenshotUrl);
         if (analysis.screenshotBlocked && screenshotUrl) {
           if (noText) throw new Error(BOT_CHECK);
           screenshotUrl = null;
-          analysis = await generateWebsiteAnalysis(roast.url, null, aiKeys, scrapedContent, enrichment);
+          analysis = await start(null);
         }
       }
-      
-      // Validate analysis data
-      validateAnalysis(analysis);
 
-      // Update roast record with results
-      console.log("Updating roast record with analysis results");
+      validateAnalysis(analysis);
       scan.scrapeBlocked = String(!!scrapedContent.blocked);
       scan.screenshotBlockedByAi = String(!!analysis.screenshotBlocked);
       scan.finalScreenshot = screenshotUrl ? (screenshotUrl === finalScreenshotUrl ? (scan.source ?? 'unknown') : 'firecrawl (after AI check)') : 'none';
+      scan.freeMs = String(Date.now() - t0);
       analysis.scan = scan;
-      const updateData = {
+
+      // Stage 1: the free report goes live now.
+      await updateRoastStatus(supabaseUrl, supabaseKey, roastId, 'completed', {
         screenshot_url: screenshotUrl,
         ai_analysis: analysis,
         status: 'completed',
         score: analysis.overallScore,
         completed_at: new Date().toISOString()
-      };
-      
-      console.log("Update data:", JSON.stringify(updateData));
-      await updateRoastStatus(supabaseUrl, supabaseKey, roastId, 'completed', updateData, isAnonymous);
+      }, isAnonymous);
+      console.log(`timing free_report_ms=${Date.now() - t1} total_ms=${Date.now() - t0}`);
 
+      // Stage 2: the full report, folded in when it lands. A failure keeps
+      // the free report and clears the pending flag so the page stops waiting.
+      let final;
+      try {
+        final = mergeFull(analysis, await fullP);
+      } catch (e) {
+        console.error("Full report failed, keeping the free report:", e instanceof Error ? e.message : e);
+        final = { ...analysis, fullPending: false, fullError: String(e instanceof Error ? e.message : e).slice(0, 300) };
+      }
+      final.scan = { ...scan, fullMs: String(Date.now() - t0) };
+      await updateRoastStatus(supabaseUrl, supabaseKey, roastId, 'completed', { ai_analysis: final }, isAnonymous);
       console.log("Analysis completed and stored successfully for roastId:", roastId);
       return new Response(JSON.stringify({ success: true }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },

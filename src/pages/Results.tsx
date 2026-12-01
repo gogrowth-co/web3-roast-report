@@ -5,6 +5,7 @@ import ErrorState from '@/components/results/ErrorState';
 import ResultsHeader from '@/components/results/ResultsHeader';
 import ScreenshotSection from '@/components/results/ScreenshotSection';
 import FeedbackSection from '@/components/results/FeedbackSection';
+import TopFixes from '@/components/results/TopFixes';
 import ScoreSummary from '@/components/results/ScoreSummary';
 import UpgradeBanner from '@/components/results/UpgradeBanner';
 import GrowthAuditBridge from '@/components/results/GrowthAuditBridge';
@@ -248,10 +249,14 @@ const Results = () => {
         category: f.category,
         severity: f.severity,
         feedback: f.feedback,
-        quickWin: (f as { quickWin?: string }).quickWin
+        quickWin: (f as { quickWin?: string }).quickWin,
+        verdict: (f as { verdict?: string }).verdict
       })),
       categories: analysis.categoryScores,
-      rawAnalysis: analysis.rawAnalysis
+      rawAnalysis: analysis.rawAnalysis,
+      topFixes: analysis.topFixes,
+      fiveSecond: analysis.fiveSecond,
+      fullPending: analysis.fullPending === true
     };
 
     analysis = transformedAnalysis as unknown as AIAnalysis;
@@ -356,6 +361,7 @@ const Results = () => {
               categories={analysis.categories}
               summary={analysis.summary}
               rawAnalysis={analysis.rawAnalysis}
+              fullPending={analysis.fullPending}
               isAnonymous={locked}
               user={user}
               onSignUp={handleSignUp}
@@ -364,6 +370,8 @@ const Results = () => {
             />
             
             {/* Detailed Feedback - Mobile */}
+            <TopFixes fixes={analysis.topFixes} fiveSecond={analysis.fiveSecond} />
+
             <FeedbackSection
               findings={analysis.findings}
               locked={locked}
@@ -388,6 +396,8 @@ const Results = () => {
             
             
             {/* Detailed Feedback with blur overlay for anonymous users */}
+            <TopFixes fixes={analysis.topFixes} fiveSecond={analysis.fiveSecond} />
+
             <FeedbackSection
               findings={analysis.findings}
               locked={locked}
@@ -411,6 +421,7 @@ const Results = () => {
               categories={analysis.categories}
               summary={analysis.summary}
               rawAnalysis={analysis.rawAnalysis}
+              fullPending={analysis.fullPending}
               isAnonymous={locked}
               user={user}
               onSignUp={handleSignUp}
