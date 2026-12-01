@@ -35,7 +35,8 @@ A headline word marked "[rotating word, also: X / Y]" cycles on the page: the vi
 
 const FIX_RULES = `Rules for every fix:
 - "onPage" quotes what is on the page NOW: the exact copy from the scraped text or screenshot (onPageType "copy"), a precise description of the element (onPageType "visual"), or "Nothing: the page has no ..." (onPageType "missing").
-- "replaceWith" is the finished thing, ready to paste: the actual headline, subhead, button label, proof line or FAQ answer; for a visual, the exact asset ("Screenshot of the swap box with ETH to USDC filled in"). Never an instruction like "make it clearer".
+- "replaceWith" is the finished thing, ready to paste: the actual headline, subhead, button label, proof line or FAQ answer; for a visual, the exact asset ("Screenshot of the swap box with ETH to USDC filled in"). Never an instruction like "make it clearer" or "Add a testimonial from a founder": write the testimonial itself with placeholders ("\"[What they got, in their words]\" [Founder name], [Project]"). The only allowed instructions are moving proof that is already on the page ("Move ... up under ...") and deleting leftover markup.
+- Every fix must change what a cold visitor understands, believes or does. Never spend a fix on the logo, brand colours, badge or label size, the order of nav links, the favicon or the cookie banner.
 - Use only facts that appear on the page or in the verified data. Never invent numbers, auditors, partners or users.
 - Before you write a placeholder, look at the whole page and the screenshot: if the fact is anywhere on the page (auditor names or logos, partners, numbers, years live), use the real thing and say where to move it from ("Move the auditor names from your 'Secure and battle tested' section up under the TVL"). A bracketed placeholder ([TVL as of today]) is only for a fact the page does not have at all.
 - Banned in replaceWith and quickWin: "clearly state", "benefit-driven", "compelling", "consider", "optimize", "enhance", "leverage", "improve the", "value proposition", "more engaging", "user-friendly", "seamless".
@@ -116,7 +117,7 @@ ${SECTIONS.map((s) => `    "${s.key}": { "diagnosis": "2-4 short sentences: what
     "cta": "The primary button label, max 4 words"
   }
 }
-fixMap: 6 to 10 fixes, highest impact first, every one following the rules.
+fixMap: 6 to 10 fixes, highest impact on conversions first, every one following the rules. Fewer real fixes beat padding the list with cosmetic ones.
 
 ${hasShot ? "Use the screenshot for layout and visuals, and the scraped text for exact copy." : "No screenshot is available: judge from the scraped text only."}${pageContext}`;
 }
@@ -161,11 +162,33 @@ const base = (ing: string) => {
   return st;
 };
 function deBan(t: string): string {
-  return t.replace(/\b([Cc])onsider (\w+ing)\b(?:( or | and )(\w+ing)\b)?/g, (_m, c: string, v1: string, j?: string, v2?: string) => {
+  return t.replace(/\b([Cc])onsider (?=(?:a|an|the|some|one|more)\b)/g, (_m, c: string) => (c === "C" ? "Use " : "use "))
+    .replace(/\b([Cc])onsider (\w+ing)\b(?:( or | and )(\w+ing)\b)?/g, (_m, c: string, v1: string, j?: string, v2?: string) => {
     const first = base(v1);
     const out = (c === "C" ? first.charAt(0).toUpperCase() + first.slice(1) : first) + (v2 ? `${j}${base(v2)}` : "");
     return out;
   });
+}
+
+// "Add a short testimonial from a founder who used your service, including
+// their name, right below the button" (roast.mangabeira.net, 2026-12-01) is
+// an instruction, not text to paste. Button labels that start with a verb
+// ("Add liquidity", "Show me my fixes") are short and stay allowed.
+const INSTRUCTION = /^(?:Add|Make|Change|Implement|Include|Create|Write|Put|Replace|Consider|Try|Ensure|Show|Display|Highlight|Combine|Reorder|Rename|Use|Update|Improve|Clarify|Increase|Reduce|Place)\b/;
+// deno-lint-ignore no-explicit-any
+export function isInstruction(f: any): boolean {
+  const rw = String(f?.replaceWith ?? "").trim();
+  if (MARKUP.test(String(f?.onPage ?? "")) || /^Move\b/.test(rw) || /^(?:Screenshot|Image|Photo|Video|Visual|GIF|Diagram)\b/i.test(rw)) return false;
+  const words = rw.split(/\s+/).length;
+  return INSTRUCTION.test(rw) && words >= 7 && /\b(?:your|the|section|button|instead|below|above|under|page|header|hero|label|field|banner|logo)\b/i.test(rw);
+}
+
+// Cosmetic fixes padded the full list (logo, BETA badge, cookie banner, nav
+// order on roast.mangabeira.net, 2026-12-01). Not a conversion finding.
+// deno-lint-ignore no-explicit-any
+export function isCosmetic(f: any): boolean {
+  return /\blogo\b|\bfavicon\b|cookie (?:banner|consent|bar|notice)|\bbeta\b.{0,20}\b(?:label|badge|tag)\b|brand colou?rs?/i.test(`${f?.issue ?? ""} ${f?.title ?? ""} ${f?.replaceWith ?? ""}`)
+    || (/\b(?:nav|navigation|menu)\b/i.test(String(f?.issue ?? "")) && /\b(?:re)?order\w*|\bcombin\w*/i.test(String(f?.issue ?? "")));
 }
 
 // deno-lint-ignore no-explicit-any
@@ -201,6 +224,8 @@ export function checkFixes(fixes: any[], pageText: string, soft: string[] = []):
     // Soft: a retry cost 7 s on lido.fi and kept the placeholder; mergeFull
     // fills it from the full report instead.
     if (/\[[^\]]*audit[^\]]*\]/i.test(rw) && /audit/i.test(pageText)) soft.push(`${n}: "replaceWith" has an auditor placeholder, but the page already shows audits; use the names on the page or say which section to move them up from`);
+    if (isInstruction(f)) problems.push(`${n}: "replaceWith" is an instruction ("${rw.slice(0, 50)}..."); write the actual text to paste, with [placeholders] for facts the page does not have`);
+    if (isCosmetic(f)) problems.push(`${n}: is cosmetic (logo, badge, nav, cookie banner); pick a fix that changes what a visitor understands or does`);
     if (BANNED.test(rw)) problems.push(`${n}: "replaceWith" uses a banned generic phrase ("${rw.match(BANNED)?.[0]}"); write the actual text`);
     if (f?.onPageType === "copy" && page.length > 200) {
       const q = norm(String(f.onPage ?? "")).slice(0, 40);
@@ -249,7 +274,7 @@ export async function generateFreeReport(url: string, screenshotUrl: string | nu
     const verdict = plain(x.verdict);
     return { category: s.name, severity: sev(x.severity), feedback: verdict, verdict, quickWin: typeof x.quickWin === "string" ? plain(x.quickWin) : undefined };
   });
-  const topFixes = (Array.isArray(r?.topFixes) ? r.topFixes : []).filter((f: any) => !isCounterArtifact(f)).slice(0, 3).map((f: any) => ({
+  const topFixes = (Array.isArray(r?.topFixes) ? r.topFixes : []).filter((f: any) => !isCounterArtifact(f) && !isCosmetic(f)).slice(0, 3).map((f: any) => ({
     title: plain(f?.title), onPage: plain(f?.onPage).replace(/^(Main Headline \(H1\)|Sub-headlines|Page Title|Meta Description|CTA Buttons):\s*/i, ""), onPageType: String(f?.onPageType ?? "copy"),
     replaceWith: pasteText(f), where: String(f?.where ?? ""), effort: String(f?.effort ?? ""), why: plain(f?.why),
   }));
@@ -290,7 +315,7 @@ export function mergeFull(free: any, full: any): any {
     suggestedFix: `${pasteText(f)}${f?.where ? ` (${f.where})` : ""}`,
     onPage: plain(f?.onPage), onPageType: String(f?.onPageType ?? "copy"),
     replaceWith: pasteText(f), where: String(f?.where ?? ""), effort: String(f?.effort ?? ""), why: plain(f?.why),
-  })).filter((f: any) => f.issue && f.replaceWith && !isCounterArtifact(f))
+  })).filter((f: any) => f.issue && f.replaceWith && !isCounterArtifact(f) && !isCosmetic(f) && !isInstruction(f))
     // gotoworld.today (an immigration blog, 2026-12-01): the full report still
     // asked for TVL, wallets and a "new Web3 page". Not this founder's page.
     .filter((f: any) => free.isWeb3 !== false || !/web3|\btvl\b|wallet|crypto|on-?chain|github|auditor|defi|blockchain/i.test(`${f.issue} ${f.replaceWith}`));
