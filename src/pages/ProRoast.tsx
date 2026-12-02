@@ -2,12 +2,13 @@ import { useMemo, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Check, Copy, Printer } from "lucide-react";
+import { Check, Printer } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import SEO from "@/components/SEO";
+import PackView from "@/components/pro/PackView";
 
 // Pro Roast v1 order page (spec locked by Gabriel 2026-12-02). One page, three
 // readers: the buyer before delivery (status + 3 optional questions), the
@@ -34,18 +35,6 @@ const call = async (body: Record<string, unknown>) => {
 
 const domainOf = (u?: string | null) => (u ?? "").replace(/^https?:\/\//, "").replace(/\/$/, "");
 const due = (iso?: string) => (iso ? new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
-const SCORE_LABELS: Record<string, string> = { clarity: "Clarity", relevance: "Relevance", value: "Value", differentiation: "Differentiation", trust: "Trust" };
-
-function loomEmbed(url: string): string | null {
-  const loom = /loom\.com\/share\/([a-f0-9]+)/i.exec(url);
-  if (loom) return `https://www.loom.com/embed/${loom[1]}`;
-  const yt = /(?:youtu\.be\/|v=)([\w-]{11})/.exec(url);
-  if (yt) return `https://www.youtube.com/embed/${yt[1]}`;
-  const vimeo = /vimeo\.com\/(\d+)/.exec(url);
-  if (vimeo) return `https://player.vimeo.com/video/${vimeo[1]}`;
-  return null;
-}
-
 const Section = ({ n, title, sub, children }: { n?: string; title: string; sub?: string; children: React.ReactNode }) => (
   <section className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-5 sm:p-7 break-inside-avoid">
     <div className="mb-4">
@@ -56,28 +45,6 @@ const Section = ({ n, title, sub, children }: { n?: string; title: string; sub?:
     {children}
   </section>
 );
-
-const Dots = ({ score }: { score: number }) => (
-  <span className="inline-flex gap-1 align-middle" aria-label={`${score} of 5`}>
-    {[1, 2, 3, 4, 5].map((i) => (
-      <span key={i} className={`h-2.5 w-2.5 rounded-full ${i <= score ? (score <= 2 ? "bg-red-400" : score === 3 ? "bg-amber-400" : "bg-green-400") : "bg-zinc-700"}`} />
-    ))}
-  </span>
-);
-
-const Chip = ({ s }: { s: string }) => {
-  const c = s === "pass" || s === "proven" ? "bg-green-500/15 text-green-300" : s === "weak" || s === "vague" ? "bg-amber-500/15 text-amber-300" : "bg-red-500/15 text-red-300";
-  return <span className={`inline-block rounded px-2 py-0.5 text-xs font-semibold uppercase tracking-wide ${c}`}>{s}</span>;
-};
-
-function CopyBtn({ text }: { text: string }) {
-  const [ok, setOk] = useState(false);
-  return (
-    <button type="button" className="print:hidden inline-flex items-center gap-1 text-xs text-web3-purple hover:underline" onClick={() => { navigator.clipboard.writeText(text); setOk(true); setTimeout(() => setOk(false), 1500); }}>
-      {ok ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />} {ok ? "Copied" : "Copy"}
-    </button>
-  );
-}
 
 function Intake({ order, onSaved }: { order: Order; onSaved: () => void }) {
   const [audience, setAudience] = useState(order.intake?.audience ?? "");
@@ -155,152 +122,6 @@ function AdminBar({ order, refresh }: { order: Order; refresh: () => void }) {
   );
 }
 
-function PackView({ order }: { order: Order }) {
-  const p: Pack = order.pack;
-  const [view, setView] = useState<"heatmap" | "screenshot" | "fog">("heatmap");
-  const images = order.heatmapImages ?? order.heatmap?.images ?? {};
-  const embed = order.loomUrl ? loomEmbed(order.loomUrl) : null;
-  if (!p) return null;
-  const a = p.attention;
-  return (
-    <div className="space-y-6">
-      {(order.note || order.loomUrl) && (
-        <Section title="My walkthrough" sub="10 minutes over your page and this pack.">
-          {order.note && <p className="text-gray-200 mb-4">{order.note}</p>}
-          {embed ? (
-            <div className="aspect-video w-full overflow-hidden rounded-lg border border-zinc-800 print:hidden"><iframe src={embed} className="h-full w-full" allowFullScreen title="Pro Roast video" /></div>
-          ) : order.loomUrl ? <a className="text-web3-purple underline" href={order.loomUrl} target="_blank" rel="noreferrer">Watch the video</a> : null}
-          {order.loomUrl && <p className="hidden print:block text-sm">Video: {order.loomUrl}</p>}
-        </Section>
-      )}
-
-      {p.verdict && (
-        <div className="rounded-xl border-l-4 border-web3-orange bg-zinc-900 p-5"><div className="text-xs font-semibold tracking-widest text-web3-orange mb-1">THE SHORT VERSION</div><p className="text-lg text-white">{p.verdict}</p></div>
-      )}
-
-      <Section n="01" title="Three Web3 readers" sub="Simulated readers, not a panel of real people: each one reads your page for the first time and answers where am I, what can I do here, why should I.">
-        <div className="grid gap-4 lg:grid-cols-3">
-          {p.readers?.map((r: any) => (
-            <div key={r.id} className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-4 space-y-3">
-              <div><div className="font-bold text-white">{r.label}</div><div className="text-xs text-gray-500">{r.brief}</div></div>
-              {r.quote && <blockquote className="border-l-2 border-web3-purple pl-3 italic text-gray-200">"{r.quote}"</blockquote>}
-              <dl className="text-sm space-y-1.5">
-                <div><dt className="text-gray-500 text-xs">What is it?</dt><dd className="text-gray-200">{r.whatIsIt}</dd></div>
-                <div><dt className="text-gray-500 text-xs">What can I do here?</dt><dd className="text-gray-200">{r.whatCanIDo}</dd></div>
-                <div><dt className="text-gray-500 text-xs">Why should I?</dt><dd className="text-gray-200">{r.whyShouldI}</dd></div>
-              </dl>
-              <table className="w-full text-sm"><tbody>
-                {Object.entries(SCORE_LABELS).map(([k, label]) => (
-                  <tr key={k} title={r.scores?.[k]?.why}><td className="py-0.5 text-gray-400">{label}</td><td className="text-right"><Dots score={r.scores?.[k]?.score ?? 1} /></td></tr>
-                ))}
-              </tbody></table>
-              <p className="text-sm"><span className="text-gray-500">Next: </span><span className="text-gray-200">{r.nextStep}</span></p>
-              <p className="text-sm"><span className="text-gray-500">Would change my mind: </span><span className="text-gray-200">{r.missing}</span></p>
-            </div>
-          ))}
-        </div>
-        {p.readerAverages && (
-          <div className="mt-4 flex flex-wrap gap-4 text-sm text-gray-300">
-            {Object.entries(SCORE_LABELS).map(([k, label]) => <span key={k}>{label} <b className="text-white">{p.readerAverages[k]}</b>/5</span>)}
-          </div>
-        )}
-      </Section>
-
-      <Section n="02" title="Where the eye goes" sub="Predicted attention in the first seconds on your hero (1440 x 900). A prediction from a saliency model, not tracking of real visitors.">
-        {a ? (
-          <div className="grid gap-5 lg:grid-cols-[3fr_2fr]">
-            <div>
-              <div className="mb-2 flex gap-2 print:hidden">
-                {(["heatmap", "fog", "screenshot"] as const).filter((v) => images[v]).map((v) => (
-                  <button key={v} onClick={() => setView(v)} className={`rounded px-3 py-1 text-xs ${view === v ? "bg-web3-orange text-web3-dark" : "bg-zinc-800 text-gray-300"}`}>{v === "fog" ? "What gets seen" : v === "heatmap" ? "Heatmap" : "Your page"}</button>
-                ))}
-              </div>
-              {images[view] ? <img src={images[view]} alt={`${view} of the hero`} className="w-full rounded-lg border border-zinc-800" /> : <p className="text-gray-400 text-sm">No image.</p>}
-            </div>
-            <div className="space-y-3 text-sm">
-              {a.topHeadline && <p><span className="text-gray-400">Headline</span> "{a.topHeadline.text}" gets <b className="text-white">{a.topHeadline.share}%</b> of attention.</p>}
-              {a.topCta && <p><span className="text-gray-400">Main button</span> "{a.topCta.text}" gets <b className={a.ctaBelowAverage ? "text-red-300" : "text-green-300"}>{a.topCta.share}%</b>. Landing pages average about 4% on the main button.</p>}
-              {a.others?.length > 0 && (
-                <div>
-                  <div className="text-xs uppercase tracking-wide text-gray-500 mb-1">What else pulls the eye</div>
-                  <table className="w-full"><tbody>
-                    {a.others.map((o: any, i: number) => (
-                      <tr key={i}><td className="py-0.5 pr-2 text-gray-300">{o.text}</td><td className="w-1/3"><div className="h-2 rounded bg-zinc-800"><div className="h-2 rounded bg-web3-purple" style={{ width: `${Math.min(100, o.share * 4)}%` }} /></div></td><td className="text-right text-white w-14">{o.share}%</td></tr>
-                    ))}
-                  </tbody></table>
-                </div>
-              )}
-            </div>
-          </div>
-        ) : <p className="text-gray-400 text-sm">Your page blocked our attention capture, so this pack is judged from the page itself.</p>}
-      </Section>
-
-      <Section n="03" title="Web3 trust check" sub="What a careful visitor looks for before connecting a wallet or depositing.">
-        {p.benchmark && (
-          <p className="mb-4 text-sm text-gray-300">Your free report score is <b className="text-white">{p.benchmark.score}</b>. It beats <b className="text-white">{p.benchmark.beats} of {p.benchmark.of}</b> top DeFi homepages I ran through the same test (median {p.benchmark.median}; {p.benchmark.failed} of them failed the 5-second test). Highest: {p.benchmark.top?.join(", ")}.</p>
-        )}
-        <div className="divide-y divide-zinc-800">
-          {p.trust?.map((t: any, i: number) => (
-            <div key={i} className="grid gap-2 py-3 sm:grid-cols-[160px_80px_1fr]">
-              <div className="font-semibold text-white">{t.check}</div><div><Chip s={t.status} /></div>
-              <div className="text-sm"><p className="text-gray-400">{t.onPage}</p>{t.status !== "pass" && t.fix && <p className="text-gray-200 mt-1">Fix: {t.fix}</p>}</div>
-            </div>
-          ))}
-        </div>
-      </Section>
-
-      <Section n="04" title={`${p.fixes?.length ?? 0} fixes, in the order I would ship them`} sub="Each one quotes your page and gives the text to paste.">
-        <ol className="space-y-4">
-          {p.fixes?.map((f: any, i: number) => (
-            <li key={i} className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-4 break-inside-avoid">
-              <div className="flex flex-wrap items-baseline justify-between gap-2"><h3 className="font-bold text-white">{i + 1}. {f.title}</h3><span className="text-xs text-gray-500">{f.where}{f.effort ? ` · ${f.effort}` : ""}</span></div>
-              <div className="mt-3 grid gap-3 sm:grid-cols-2 text-sm">
-                <div><div className="text-xs uppercase tracking-wide text-gray-500 mb-1">On your page</div><p className="text-gray-300">{f.onPage}</p></div>
-                <div><div className="flex items-center justify-between text-xs uppercase tracking-wide text-gray-500 mb-1"><span>Replace with</span><CopyBtn text={f.replaceWith} /></div><p className="text-white font-medium">{f.replaceWith}</p></div>
-              </div>
-              {f.why && <p className="mt-3 text-sm text-gray-400">Why: {f.why}</p>}
-            </li>
-          ))}
-        </ol>
-      </Section>
-
-      <Section n="05" title="Three hero options" sub="Pick one, or mix the parts.">
-        <div className="grid gap-4 lg:grid-cols-3">
-          {p.heroRewrites?.map((h: any, i: number) => (
-            <div key={i} className="rounded-lg border border-zinc-800 bg-web3-dark-deep p-4">
-              <div className="text-xs font-semibold uppercase tracking-wide text-web3-orange mb-2">{h.angle}</div>
-              <p className="text-lg font-bold text-white">{h.headline}</p><p className="mt-1 text-sm text-gray-300">{h.subhead}</p>
-              <span className="mt-3 inline-block rounded bg-web3-orange px-3 py-1 text-sm font-semibold text-web3-dark">{h.cta}</span>
-              <div className="mt-2"><CopyBtn text={`${h.headline}\n${h.subhead}\n${h.cta}`} /></div>
-            </div>
-          ))}
-        </div>
-      </Section>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Section n="06" title="Words a newcomer won't get">
-          <table className="w-full text-sm"><tbody>{p.jargon?.map((j: any, i: number) => <tr key={i} className="border-b border-zinc-800 last:border-0"><td className="py-2 pr-3 font-semibold text-white align-top">{j.term}</td><td className="py-2 text-gray-300">{j.plain}</td></tr>)}</tbody></table>
-        </Section>
-        <Section n="07" title="Every big claim, checked">
-          <div className="space-y-3 text-sm">{p.claims?.map((c: any, i: number) => <div key={i}><div className="flex items-start gap-2"><Chip s={c.status} /><span className="text-white">"{c.claim}"</span></div>{c.note && <p className="mt-1 text-gray-400">{c.note}</p>}</div>)}</div>
-        </Section>
-      </div>
-
-      {p.sectionOrder?.length > 0 && (
-        <Section n="08" title="The order of your homepage" sub={p.sectionOrderWhy}>
-          <ol className="flex flex-wrap gap-2 text-sm">{p.sectionOrder.map((s: string, i: number) => <li key={i} className="rounded bg-zinc-800 px-3 py-1.5 text-gray-200"><span className="text-web3-orange font-semibold mr-1">{i + 1}</span>{s}</li>)}</ol>
-        </Section>
-      )}
-
-      {order.reroast && (
-        <Section title="30 days later" sub="The same page through the same test.">
-          <p className="text-gray-200">Score {order.reroast.before} then, <b className="text-white">{order.reroast.after}</b> now.</p>
-        </Section>
-      )}
-    </div>
-  );
-}
-
 const ProRoast = () => {
   const { key = "" } = useParams();
   const [params] = useSearchParams();
@@ -333,7 +154,7 @@ const ProRoast = () => {
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <a href="/" className="text-sm font-semibold text-web3-orange">Web3 ROAST</a>
-            <h1 className="text-3xl sm:text-4xl font-bold text-white mt-1">Pro Roast{domain ? <span className="text-gray-400">: {domain}</span> : null}</h1>
+            <h1 className="text-3xl sm:text-4xl font-bold text-white print:text-black mt-1">Pro Roast{domain ? <span className="text-gray-400">: {domain}</span> : null}</h1>
           </div>
           {showPack && <Button variant="outline" className="print:hidden" onClick={() => window.print()}><Printer className="h-4 w-4 mr-2" />Save as PDF</Button>}
         </header>
@@ -362,7 +183,7 @@ const ProRoast = () => {
           </div>
         )}
 
-        {order && showPack && <PackView order={order} />}
+        {order && showPack && <PackView order={order} domain={domain} />}
 
         {order?.delivered && (
           <div className="print:hidden rounded-xl border border-web3-purple/30 bg-web3-gray p-6 text-sm text-gray-300">
