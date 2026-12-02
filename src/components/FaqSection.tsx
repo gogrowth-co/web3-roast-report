@@ -1,61 +1,33 @@
+import React, { useState } from 'react';
 
-import React from 'react';
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { HelpCircle } from "lucide-react";
+const FAQ: { q: string; a: string }[] = [
+  { q: 'What exactly do I get for free?', a: 'The full report: the 5-second test, a score for each part of your page and 6 to 10 ranked fixes, each quoting your page and giving the text to paste. You get it with your email. No card, no call.' },
+  { q: 'Does it work if my project is not Web3?', a: 'Yes. It is tuned for Web3, but the checks (clarity, relevance, proof, action) work on any landing page, and the report judges your page against its own goal. The Web3-only points, like wallets and audits, simply do not apply.' },
+  { q: 'How accurate is it?', a: 'It is an AI first pass, not a verdict. It reads your live page the way a stranger would and quotes what it finds, so you can check each point yourself. Scores move a few points between runs of the same page, so trust the fixes more than the number.' },
+  { q: 'What is the Pro Roast, and what is the guarantee?', a: 'The Pro Roast is $49, once. I record a 20-minute video on your page and send it within 48 hours, with at least 5 specific fixes and the why behind each, in the order I would ship them. If I miss that, you get your money back.' },
+  { q: 'When do I need the Growth Audit?', a: 'When the words are not the whole problem: positioning, the funnel and the strategy behind the page. It is for teams and is scoped with you, with the scope and price on mangabeira.net. Start with the free report if you are not sure.' },
+  { q: 'Is my URL kept private?', a: 'Your URL is only used to make your report.' },
+];
 
 const FaqSection = () => {
-  const faqs = [
-    {
-      question: "What makes Web3 ROAST different from general UX tools?",
-      answer: "Web3 ROAST was built specifically for blockchain and Web3 projects. Our analysis focuses on the unique challenges of explaining complex decentralized technologies, properly displaying trust signals for crypto projects, and optimizing for Web3 user journeys like wallet connections."
-    },
-    {
-      question: "How accurate is the AI analysis?",
-      answer: "It reads your page's copy and a screenshot and scores each section against what makes Web3 landing pages convert. It is quick at spotting the common problems. It does not know your audience or your numbers, and that is what the Expert Video Roast adds."
-    },
-    {
-      question: "What do I receive with the free analysis?",
-      answer: "In about 30 seconds you get an overall score, a score for six sections (hero, trust, messaging, CTA, visual flow and Web3 relevance), the main problem in each section and a quick win for each. Add your email and the full report unlocks: the full diagnosis, every fix ranked by impact and a rewritten headline."
-    },
-    {
-      question: "Who performs the expert video roasts?",
-      answer: "I do. I record every Expert Video Roast myself: I go through your page on screen, call out what is losing visitors and rank the fixes by impact."
-    },
-    {
-      question: "How long does the expert video roast take?",
-      answer: "Expert video roasts are delivered within 48 hours of submission. The video itself is approximately 20 minutes long and comes with written recommendations you can share with your team."
-    },
-    {
-      question: "Is my project information kept confidential?",
-      answer: "Absolutely. We understand many Web3 projects are in stealth or private beta phases. All submissions are kept strictly confidential and are never shared publicly without your explicit permission."
-    }
-  ];
-
+  const [open, setOpen] = useState(0);
   return (
-    <section id="faq" className="section-container">
-      <div className="text-center mb-12">
-        <h2 className="section-heading">Frequently Asked <span className="gradient-text">Questions</span></h2>
-        <p className="text-gray-300 max-w-2xl mx-auto">
-          Everything you need to know about our Web3 landing page analysis service
-        </p>
-      </div>
-      
-      <div className="max-w-3xl mx-auto">
-        <Accordion type="single" collapsible className="space-y-4">
-          {faqs.map((faq, i) => (
-            <AccordionItem key={i} value={`item-${i}`} className="bg-web3-gray border-none rounded-lg overflow-hidden">
-              <AccordionTrigger className="px-6 py-4 text-left font-medium hover:bg-web3-gray/70">
-                <div className="flex items-center">
-                  <HelpCircle className="h-5 w-5 text-web3-purple mr-3 flex-shrink-0" />
-                  <span>{faq.question}</span>
-                </div>
-              </AccordionTrigger>
-              <AccordionContent className="px-6 pb-4 pt-1 text-gray-300">
-                <div className="pl-8">{faq.answer}</div>
-              </AccordionContent>
-            </AccordionItem>
-          ))}
-        </Accordion>
+    <section id="faq" className="lp-sec">
+      <div><h2>Questions.</h2><p className="lede">Short answers to what people ask first.</p></div>
+      <div className="faq">
+        {FAQ.map((f, i) => {
+          const isOpen = open === i;
+          return (
+            <div className={`qa${isOpen ? ' is-open' : ''}`} key={f.q}>
+              <h3 style={{ font: 'inherit' }}>
+                <button type="button" className="q" aria-expanded={isOpen} aria-controls={`faq-a-${i}`} id={`faq-q-${i}`} onClick={() => setOpen(isOpen ? -1 : i)}>
+                  <span>{f.q}</span><i aria-hidden="true">{isOpen ? '−' : '+'}</i>
+                </button>
+              </h3>
+              <p className="a" id={`faq-a-${i}`} role="region" aria-labelledby={`faq-q-${i}`} hidden={!isOpen}>{f.a}</p>
+            </div>
+          );
+        })}
       </div>
     </section>
   );

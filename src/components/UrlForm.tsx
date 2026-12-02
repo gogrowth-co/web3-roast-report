@@ -16,7 +16,16 @@ const ANALYZE_FAILED = "We couldn't analyze this page. Check that the URL is pub
 const serverMessageOf = (error: any): string | undefined =>
   error?.isServerMessage ? error.message : undefined;
 
-const UrlForm = () => {
+type UrlFormProps = {
+  /** Unique input id (several forms can sit on one page). */
+  id?: string;
+  /** "default" is the dashboard dialog; "hero" and "final" are the landing page looks. */
+  variant?: 'default' | 'hero' | 'final';
+};
+
+const HAS_SCHEME = /^https?:\/\//i;
+
+const UrlForm = ({ id = 'landing-page-url', variant = 'default' }: UrlFormProps) => {
   const [url, setUrl] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [validationError, setValidationError] = useState('');
@@ -28,7 +37,9 @@ const UrlForm = () => {
     e.preventDefault();
     setValidationError('');
     
-    const trimmedUrl = url.trim();
+    const typed = url.trim();
+    // A bare "yourproject.com" is fine: we add https:// before checking and sending it.
+    const trimmedUrl = typed && !HAS_SCHEME.test(typed) ? `https://${typed}` : typed;
     
     if (!trimmedUrl) {
       setValidationError("Please enter a URL");
@@ -126,14 +137,63 @@ const UrlForm = () => {
     }
   };
 
+  const errorId = `${id}-error`;
+  const landing = variant !== 'default';
+
+  if (landing) {
+    const showScheme = !HAS_SCHEME.test(url.trim());
+    return (
+      <form onSubmit={handleSubmit} className="lp lp-urlform" noValidate>
+        <label htmlFor={id} className="lp-sr">Landing page URL</label>
+        <div className={`lp-form lp-form--${variant}`}>
+          <div className="lp-in">
+            {showScheme && <span className="scheme" aria-hidden="true">https://</span>}
+            <input
+              id={id}
+              type="url"
+              inputMode="url"
+              autoComplete="url"
+              autoCapitalize="off"
+              spellCheck={false}
+              value={url}
+              onChange={(e) => {
+                setUrl(e.target.value);
+                setValidationError(''); // Clear the error when typing
+              }}
+              placeholder="yourproject.com"
+              aria-invalid={!!validationError}
+              aria-describedby={validationError ? errorId : undefined}
+            />
+          </div>
+          <button type="submit" className="lp-btn" disabled={isLoading}>
+            {isLoading ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                <span>Analyzing your page…</span>
+              </>
+            ) : (
+              <>
+                <span>Mark up my page</span>
+                <span aria-hidden="true">→</span>
+              </>
+            )}
+          </button>
+        </div>
+        {validationError && (
+          <p id={errorId} role="alert" className="lp-err">{validationError}</p>
+        )}
+      </form>
+    );
+  }
+
   return (
     <form onSubmit={handleSubmit} className="w-full" noValidate>
-      <label htmlFor="landing-page-url" className="block text-sm font-medium text-gray-200 mb-2 text-left">
+      <label htmlFor={id} className="block text-sm font-medium text-gray-200 mb-2 text-left">
         Landing page URL
       </label>
       <div className="flex flex-col sm:flex-row gap-2">
         <Input
-          id="landing-page-url"
+          id={id}
           type="url"
           inputMode="url"
           autoComplete="url"
@@ -142,12 +202,12 @@ const UrlForm = () => {
             setUrl(e.target.value);
             setValidationError(''); // Clear the error when typing
           }}
-          placeholder="https://yourproject.com"
+          placeholder="yourproject.com"
           className={`h-12 w-full sm:flex-1 text-base bg-web3-light-gray border-web3-light-gray focus:border-web3-purple focus:ring-web3-purple/50 ${
             validationError ? 'border-red-500' : ''
           }`}
           aria-invalid={!!validationError}
-          aria-describedby={validationError ? 'landing-page-url-error' : undefined}
+          aria-describedby={validationError ? errorId : undefined}
         />
         <Button
           type="submit"
@@ -160,12 +220,12 @@ const UrlForm = () => {
               <span>Analyzing your page…</span>
             </>
           ) : (
-            "Roast my page"
+            "Mark up my page →"
           )}
         </Button>
       </div>
       {validationError && (
-        <p id="landing-page-url-error" role="alert" className="text-sm text-red-400 mt-2 text-left">
+        <p id={errorId} role="alert" className="text-sm text-red-400 mt-2 text-left">
           {validationError}
         </p>
       )}

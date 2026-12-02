@@ -1,60 +1,38 @@
-
 import React, { useState, useEffect } from 'react';
-import { Button } from "@/components/ui/button";
-import { cn } from '@/lib/utils';
 import { useSession } from '@/hooks/useSession';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { REPORTS } from '@/components/landing/links';
+import '@/components/landing/landing.css';
 
 const Header = () => {
   const [scrolled, setScrolled] = useState(false);
   const { session, loading } = useSession();
+  const { pathname } = useLocation();
+  // Anchors live on the landing page; from any other page they go there first.
+  const home = pathname === '/' ? '' : '/';
 
   useEffect(() => {
-    const handleScroll = () => {
-      const isScrolled = window.scrollY > 20;
-      if (isScrolled !== scrolled) {
-        setScrolled(isScrolled);
-      }
-    };
-
-    window.addEventListener('scroll', handleScroll);
-    return () => {
-      window.removeEventListener('scroll', handleScroll);
-    };
-  }, [scrolled]);
+    const handleScroll = () => setScrolled(window.scrollY > 20);
+    handleScroll();
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
 
   return (
-    <header
-      className={cn(
-        "fixed top-0 left-0 right-0 z-50 transition-all duration-300",
-        scrolled 
-          ? "bg-web3-dark/95 shadow-lg backdrop-blur-sm py-3" 
-          : "bg-transparent py-5"
-      )}
-    >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex justify-between items-center">
-        <div className="flex items-center gap-1">
-          <span className="text-2xl font-bold gradient-text">WEB3 ROAST</span>
-          <div className="hidden md:flex items-center bg-web3-orange text-web3-dark text-xs px-2 py-0.5 rounded-full ml-1 font-semibold animate-pulse">
-            BETA
-          </div>
-        </div>
-        
-        <div className="hidden md:flex items-center gap-8">
-          <Link to="/about" className="text-gray-300 hover:text-white font-medium transition">About</Link>
-          <a href="#how-it-works" className="text-gray-300 hover:text-white font-medium transition">How It Works</a>
-          <a href="#pricing" className="text-gray-300 hover:text-white font-medium transition">Pricing</a>
-          <a href="#faq" className="text-gray-300 hover:text-white font-medium transition">FAQ</a>
-        </div>
-
-        <div>
-          {/* The hero form is the only call to action for visitors; signed-in users get the dashboard. */}
-          {loading ? null : session ? (
-            <Button variant="default" className="bg-web3-orange hover:bg-web3-orange/90 text-web3-dark" asChild>
-              <Link to="/dashboard">Dashboard</Link>
-            </Button>
-          ) : null}
-        </div>
+    <header className={`lp lp-hdr${scrolled ? ' is-scrolled' : ''}`}>
+      <Link to="/" className="lp-logo" aria-label="Web3 ROAST home">WEB3 <b>ROAST</b></Link>
+      <div className="lp-hdr-right">
+        <nav className="lp-nav" aria-label="Main">
+          <a className="sample hide-m" href={REPORTS.ethena} target="_blank" rel="noopener">See a marked-up page</a>
+          <Link className="hide-m" to="/about">About</Link>
+          <a className="hide-m" href={`${home}#how-it-works`}>How it works</a>
+          <a className="hide-m" href={`${home}#pricing`}>Pricing</a>
+          <a className="hide-m" href={`${home}#faq`}>FAQ</a>
+        </nav>
+        {/* The hero form is the only call to action for visitors; signed-in users get the dashboard. */}
+        {loading ? null : session ? (
+          <Link to="/dashboard" className="lp-dash">Dashboard</Link>
+        ) : null}
       </div>
     </header>
   );
