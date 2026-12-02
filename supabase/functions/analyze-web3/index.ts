@@ -8,6 +8,7 @@ import { captureAndStoreScreenshot } from "./screenshot.ts";
 import { buildPageContext, validateAnalysis } from "./openai.ts";
 import { generateFreeReport, generateFullReport, mergeFull } from "./report.ts";
 import { scrapeWebsiteContent } from "./scraper.ts";
+import { interstitialTarget } from "./interstitial.ts";
 import { fetchEnrichment } from "./enrichment.ts";
 
 // The one failure the founder can act on; Results.tsx shows it as written.
@@ -292,13 +293,16 @@ serve(async (req) => {
       // scrape lands instead of waiting for the (usually slower) screenshot.
       const t0 = Date.now();
       const scan: Record<string, string> = {};
-      const scrapeP = scrapeWebsiteContent(roast.url, firecrawlApiKey)
+      // The page we judge: the visitor's URL, or where a "we moved" notice points.
+      let pageUrl: string = roast.url;
+      const kick = (u: string) => {
+      const scrapeP = scrapeWebsiteContent(u, firecrawlApiKey)
         .then((c) => { console.log(`timing scrape_ms=${Date.now() - t0}`); return c; });
       const enrichP = scrapeP.then((c) => fetchEnrichment(c.links, elfaApiKey))
         .then((e) => { console.log(`timing scrape_plus_enrich_ms=${Date.now() - t0}`); return e; });
       const shotP = captureAndStoreScreenshot(
           roastId,
-          roast.url,
+          u,
           supabaseUrl,
           supabaseKey,
           screenshotApiKey,
@@ -313,7 +317,19 @@ serve(async (req) => {
           console.error("Screenshot unavailable, continuing without it:", screenshotError instanceof Error ? screenshotError.message : screenshotError);
           return null;
         });
-      const [scrapedContent, enrichment] = await Promise.all([scrapeP, enrichP]);
+      return { scrapeP, enrichP, shotP };
+      };
+      let { scrapeP, enrichP, shotP } = kick(pageUrl);
+      let [scrapedContent, enrichment] = await Promise.all([scrapeP, enrichP]);
+      const moved = scrapedContent.blocked ? null : interstitialTarget(scrapedContent.visibleText, scrapedContent.links, pageUrl);
+      if (moved) {
+        console.warn(`"We moved" notice on ${pageUrl}, judging ${moved} instead`);
+        scan.followed = moved;
+        shotP.catch(() => {});
+        pageUrl = moved;
+        ({ scrapeP, enrichP, shotP } = kick(pageUrl));
+        [scrapedContent, enrichment] = await Promise.all([scrapeP, enrichP]);
+      }
       const aiKeys = { geminiApiKey, geminiApiKey2, openRouterApiKey };
       const pageContext = buildPageContext(scrapedContent, enrichment);
       // The free report needs only the top of the page, and Firecrawl's
@@ -322,7 +338,7 @@ serve(async (req) => {
       // instead of waiting for the full-page screenshot (8-21 s).
       const earlyShot = !scrapedContent.blocked && scrapedContent.screenshotUrl ? scrapedContent.screenshotUrl : null;
       const earlyFree: Promise<any> | null = earlyShot
-        ? generateFreeReport(roast.url, earlyShot, pageContext, scrapedContent, aiKeys)
+        ? generateFreeReport(pageUrl, earlyShot, pageContext, scrapedContent, aiKeys)
         : null;
       earlyFree?.catch(() => {});
       const finalScreenshotUrl = await shotP;
@@ -344,14 +360,14 @@ serve(async (req) => {
       let fullP: Promise<any> = Promise.resolve(null);
       const start = (shot: string | null) => {
         fullP.catch(() => {});
-        fullP = generateFullReport(roast.url, shot, pageContext, aiKeys);
+        fullP = generateFullReport(pageUrl, shot, pageContext, aiKeys);
         fullP.catch(() => {});
-        return generateFreeReport(roast.url, shot, pageContext, scrapedContent, aiKeys);
+        return generateFreeReport(pageUrl, shot, pageContext, scrapedContent, aiKeys);
       };
       let analysis: any = null;
       if (earlyFree) {
         // The full report gets the full-page screenshot.
-        fullP = generateFullReport(roast.url, screenshotUrl ?? earlyShot, pageContext, aiKeys);
+        fullP = generateFullReport(pageUrl, screenshotUrl ?? earlyShot, pageContext, aiKeys);
         fullP.catch(() => {});
         analysis = await earlyFree.catch((e) => {
           console.error("Early free report failed, running it on the final screenshot:", e instanceof Error ? e.message : e);

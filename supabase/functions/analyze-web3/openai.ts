@@ -215,8 +215,9 @@ export async function callModel(systemPrompt: string, userText: string, screensh
   const requestBody = {
     // JSON mode: the model can only return a valid JSON object.
     response_format: { type: "json_object" },
-    // Low temperature: the same page should get the same advice.
-    temperature: 0.2,
+    // Zero temperature: the same page should get the same score and advice
+    // (uniswap.org at 0.2 on 2026-12-01: 58, 60, 62, 62 in four runs).
+    temperature: 0,
     messages: [
       { role: "system", content: systemPrompt },
       {

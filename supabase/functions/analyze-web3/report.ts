@@ -37,6 +37,7 @@ const FIX_RULES = `Rules for every fix:
 - "onPage" quotes what is on the page NOW: the exact copy from the scraped text or screenshot (onPageType "copy"), a precise description of the element (onPageType "visual"), or "Nothing: the page has no ..." (onPageType "missing").
 - "replaceWith" is the finished thing, ready to paste: the actual headline, subhead, button label, proof line or FAQ answer; for a visual, the exact asset ("Screenshot of the swap box with ETH to USDC filled in"). Never an instruction like "make it clearer" or "Add a testimonial from a founder": write the testimonial itself with placeholders ("\"[What they got, in their words]\" [Founder name], [Project]"). The only allowed instructions are moving proof that is already on the page ("Move ... up under ...") and deleting leftover markup.
 - Every fix must change what a cold visitor understands, believes or does. Never spend a fix on the logo, brand colours, badge or label size, the order of nav links, the favicon or the cookie banner.
+- A disclaimer, terms or age pop-up, a cookie banner or a region notice may cover the page in the screenshot. Judge the page behind it, using the page text; never make the pop-up a fix and never score the page down for it.
 - Use only facts that appear on the page or in the verified data. Never invent numbers, auditors, partners or users.
 - Before you write a placeholder, look at the whole page and the screenshot: if the fact is anywhere on the page (auditor names or logos, partners, numbers, years live), use the real thing and say where to move it from ("Move the auditor names from your 'Secure and battle tested' section up under the TVL"). A bracketed placeholder ([TVL as of today]) is only for a fact the page does not have at all.
 - Banned in replaceWith and quickWin: "clearly state", "benefit-driven", "compelling", "consider", "optimize", "enhance", "leverage", "improve the", "value proposition", "more engaging", "user-friendly", "seamless".
@@ -191,6 +192,15 @@ export function isCosmetic(f: any): boolean {
     || (/\b(?:nav|navigation|menu)\b/i.test(String(f?.issue ?? "")) && /\b(?:re)?order\w*|\bcombin\w*/i.test(String(f?.issue ?? "")));
 }
 
+// A legal or cookie pop-up over the page is not the founder's message
+// (raydium.io 2026-12-01: fix 1 was "remove the pop-up", score 21/100).
+// deno-lint-ignore no-explicit-any
+export function isOverlay(f: any): boolean {
+  const on = String(f?.onPage ?? ""), rw = String(f?.replaceWith ?? ""), all = `${f?.issue ?? ""} ${f?.title ?? ""} ${rw}`;
+  return /^\s*(?:disclaimer|terms of (?:use|service)|by (?:using|accessing) this)/i.test(on)
+    || /\b(?:remove|hide|close|dismiss|delay)\b.{0,30}\b(?:pop-?up|modal|disclaimer|overlay)\b/i.test(all);
+}
+
 // Hedged findings are padding: "The 'Our Services' headline could benefit
 // from a clearer...", "is a bit generic" x8 (roast.mangabeira.net, 2026-12-01).
 // deno-lint-ignore no-explicit-any
@@ -232,6 +242,7 @@ export function checkFixes(fixes: any[], pageText: string, soft: string[] = []):
     // fills it from the full report instead.
     if (/\[[^\]]*audit[^\]]*\]/i.test(rw) && /audit/i.test(pageText)) soft.push(`${n}: "replaceWith" has an auditor placeholder, but the page already shows audits; use the names on the page or say which section to move them up from`);
     if (isInstruction(f)) problems.push(`${n}: "replaceWith" is an instruction ("${rw.slice(0, 50)}..."); write the actual text to paste, with [placeholders] for facts the page does not have`);
+    if (isOverlay(f)) problems.push(`${n}: is about a pop-up or disclaimer over the page; judge the page behind it and fix that instead`);
     if (isCosmetic(f)) problems.push(`${n}: is cosmetic (logo, badge, nav, cookie banner); pick a fix that changes what a visitor understands or does`);
     if (BANNED.test(rw)) problems.push(`${n}: "replaceWith" uses a banned generic phrase ("${rw.match(BANNED)?.[0]}"); write the actual text`);
     if (f?.onPageType === "copy" && page.length > 200) {
@@ -281,7 +292,7 @@ export async function generateFreeReport(url: string, screenshotUrl: string | nu
     const verdict = plain(x.verdict);
     return { category: s.name, severity: sev(x.severity), feedback: verdict, verdict, quickWin: typeof x.quickWin === "string" ? plain(x.quickWin) : undefined };
   });
-  const topFixes = (Array.isArray(r?.topFixes) ? r.topFixes : []).filter((f: any) => !isCounterArtifact(f) && !isCosmetic(f)).slice(0, 3).map((f: any) => ({
+  const topFixes = (Array.isArray(r?.topFixes) ? r.topFixes : []).filter((f: any) => !isCounterArtifact(f) && !isCosmetic(f) && !isOverlay(f)).slice(0, 3).map((f: any) => ({
     title: plain(f?.title), onPage: plain(f?.onPage).replace(/^(Main Headline \(H1\)|Sub-headlines|Page Title|Meta Description|CTA Buttons):\s*/i, ""), onPageType: String(f?.onPageType ?? "copy"),
     replaceWith: pasteText(f), where: String(f?.where ?? ""), effort: String(f?.effort ?? ""), why: plain(f?.why),
   }));
@@ -322,7 +333,7 @@ export function mergeFull(free: any, full: any): any {
     suggestedFix: `${pasteText(f)}${f?.where ? ` (${f.where})` : ""}`,
     onPage: plain(f?.onPage), onPageType: String(f?.onPageType ?? "copy"),
     replaceWith: pasteText(f), where: String(f?.where ?? ""), effort: String(f?.effort ?? ""), why: plain(f?.why),
-  })).filter((f: any) => f.issue && f.replaceWith && !isCounterArtifact(f) && !isCosmetic(f) && !isInstruction(f) && !isHedged(f))
+  })).filter((f: any) => f.issue && f.replaceWith && !isCounterArtifact(f) && !isCosmetic(f) && !isOverlay(f) && !isInstruction(f) && !isHedged(f))
     // gotoworld.today (an immigration blog, 2026-12-01): the full report still
     // asked for TVL, wallets and a "new Web3 page". Not this founder's page.
     .filter((f: any) => free.isWeb3 !== false || !/web3|\btvl\b|wallet|crypto|on-?chain|github|auditor|defi|blockchain/i.test(`${f.issue} ${f.replaceWith}`));
@@ -337,6 +348,18 @@ export function mergeFull(free: any, full: any): any {
     const filled = fixMap.find((f: any) => !PH.test(f.replaceWith) && key.some((w) => `${f.issue} ${f.replaceWith}`.toLowerCase().includes(w)));
     return filled ? { ...t, replaceWith: filled.replaceWith, where: filled.where || t.where } : t;
   });
+  // A top fix that still says "[Auditor Name 1]" reads unfinished at the top
+  // of a report (jup.ag, euler.finance, babylonlabs.io, rocketpool.net on
+  // 2026-12-01). Swap it for a finished fix from the full list; the template
+  // stays in the full list, where filling in a fact is expected.
+  const used = new Set(topFixes.map((t: any) => String(t?.replaceWith ?? "")));
+  const spare = fixMap.filter((f: any) => !PH.test(f.replaceWith) && f.replaceWith !== DELETE_IT && !used.has(f.replaceWith))
+    .sort((a: any, b: any) => (a.onPageType === "copy" ? 0 : 1) - (b.onPageType === "copy" ? 0 : 1));
+  for (let i = 0; i < topFixes.length; i++) {
+    if (!PH.test(String(topFixes[i]?.replaceWith ?? "")) || spare.length === 0) continue;
+    const f = spare.shift();
+    topFixes[i] = { title: f.issue, onPage: f.onPage, onPageType: f.onPageType, replaceWith: f.replaceWith, where: f.where, effort: f.effort, why: f.why };
+  }
   return {
     ...free,
     topFixes,
