@@ -79,7 +79,9 @@ function readersPrompt(url: string, ctx: string, intake?: Intake | null) {
 Readers:
 ${READERS.map((r) => `- ${r.id} (${r.label}): ${r.brief}`).join("\n")}
 
-For each reader answer the three first-impression questions (Peep Laja): where am I / what is this, what can I do here, why should I (instead of the alternatives). Then a one or two sentence reaction quote in first person, in their voice, about the actual page. Then score the page 1 to 5 on: clarity (do I get what it is and does in 5 seconds), relevance (is it for someone like me), value (do I see what I get), differentiation (why this over the obvious alternatives, named), trust (would I connect a wallet or deposit: audits, numbers, team, risks). Give a one-line reason for every score. Then "nextStep": what this reader would do now (connect, read docs, leave, bookmark) and "missing": the one thing that would change their mind.
+Each reader knows only what the screenshot and the page text show. They do not know the brand, its history, its volume or its GitHub unless the page says it.
+
+For each reader answer the three first-impression questions (Peep Laja): where am I / what is this, what can I do here, why should I (instead of the alternatives). Then a one or two sentence reaction quote in first person, in their voice, about the actual page. Then score the page 1 to 5 on: clarity (do I get what it is and does in 5 seconds), relevance (is it for someone like me), value (do I see what I get), differentiation (why this over the obvious alternatives, named), trust (would I connect a wallet or deposit: audits, numbers, team, risks). Give a one-line reason for every score. Calibrate: 5 = this reader would change nothing; 4 = one small gap; 3 = they get it after reading past the hero; 2 = they have to guess; 1 = they leave. A headline that does not say what the product is caps clarity at 3 for the newcomer. A page with no linked audits caps trust at 3 for the DeFi native and the fund analyst. Most homepages land between 2 and 4. Then "nextStep": what this reader would do now (connect, read docs, leave, bookmark) and "missing": the one thing that would change their mind.
 
 ${RULES}
 JSON shape: {"readers":[{"id":"defi_native","whatIsIt":"","whatCanIDo":"","whyShouldI":"","quote":"","scores":{"clarity":{"score":1,"why":""},"relevance":{...},"value":{...},"differentiation":{...},"trust":{...}},"nextStep":"","missing":""}, ...3 readers]}
@@ -98,6 +100,7 @@ Sections to return:
 5. "sectionOrder": the recommended order of the homepage sections, as short names, with the hero first, plus "sectionOrderWhy" in one or two sentences.
 6. "fixes": at least ${PRO.minFixes} and at most 8 fixes in the order to ship them (biggest effect for the least work first). Each {"title":"", "where":"", "onPage":"", "onPageType":"copy"|"visual"|"missing", "replaceWith":"", "why":"", "effort":"5 min"|"1 hour"|"half a day"}. onPage quotes the page exactly (or "Nothing: ..." when missing). replaceWith is the finished text to paste, never an instruction. Do not repeat these fixes from the free report word for word; build on them or go deeper:
 ${known || "(none)"}
+Swap and deposit widgets show placeholder values (0, $0, "Select token"): they are form inputs, not copy, so they are never a fix.
 7. "verdict": two sentences: the main reason this page loses visitors and the one change that matters most.
 
 ${attention ? `Attention map of the hero (predicted, first seconds): headline gets ${attention.topHeadline?.share ?? "?"}% of attention, the main CTA "${attention.topCta?.text ?? "?"}" gets ${attention.topCta?.share ?? "?"}% (landing pages average 4% on the CTA), clarity ${attention.clarity ?? "?"}, focal points ${attention.focalPoints ?? "?"}. Other elements that pull the eye: ${JSON.stringify(attention.others)}. Use this in the fixes when it matters (a CTA nobody sees, an image that steals the eye).` : "No attention map for this page."}
@@ -118,11 +121,26 @@ function cleanReaders(r: Any) {
   });
 }
 
-function cleanFixes(list: Any[]) {
+function cleanFixes(list: Any[], freeFixes: Any[] = []) {
+  const repeats = new Set(repeatedFixes(list ?? [], freeFixes));
   return (Array.isArray(list) ? list : [])
-    .filter((f) => !isCounterArtifact(f) && !isCosmetic(f) && !isOverlay(f))
+    .filter((f, i) => !isCounterArtifact(f) && !isCosmetic(f) && !isOverlay(f) && !isWidgetPlaceholder(f) && !repeats.has(i))
     .slice(0, 8)
     .map((f) => ({ title: plain(f?.title), where: String(f?.where ?? ""), onPage: plain(f?.onPage), onPageType: String(f?.onPageType ?? "copy"), replaceWith: pasteText(f), why: plain(f?.why), effort: String(f?.effort ?? "") }));
+}
+
+const squash = (t: unknown) => String(t ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/** Indexes of fixes whose paste text is the free report's, word for word (uniswap.org replay 2026-12-02). */
+export function repeatedFixes(fixes: Any[], freeFixes: Any[]): number[] {
+  const free = new Set((freeFixes ?? []).map((f: Any) => squash(f?.replaceWith)).filter((t: string) => t.length > 8));
+  return (fixes ?? []).map((f, i) => (free.has(squash(f?.replaceWith)) ? i : -1)).filter((i) => i >= 0);
+}
+
+/** A swap/deposit widget's placeholder values quoted as if they were copy ("Sell 0 ETH $0"). */
+export function isWidgetPlaceholder(f: Any): boolean {
+  const on = String(f?.onPage ?? "");
+  return /\$0(\.00)?\s*$/.test(on) || /\b(sell|buy|you pay|you receive)\s+0\b/i.test(on) || /^select token$/i.test(on.trim());
 }
 
 export async function buildPack(opts: {
@@ -146,7 +164,8 @@ export async function buildPack(opts: {
   const attention = attentionSummary(opts.heatmap);
 
   const [readersRaw, auditFirst] = await Promise.all([
-    callModel(readersPrompt(opts.url, ctx, opts.intake), `Run the reader test on ${opts.url}.`, shot, opts.aiKeys, "pro-readers"),
+    // Readers judge the page alone: the GitHub and X data are for the audit, not for first-time visitors.
+    callModel(readersPrompt(opts.url, buildPageContext(scraped), opts.intake), `Run the reader test on ${opts.url}.`, shot, opts.aiKeys, "pro-readers"),
     callModel(auditPrompt(opts.url, ctx, opts.free, attention, opts.intake), `Write the Pro Roast of ${opts.url}.`, shot, opts.aiKeys, "pro-audit"),
   ]);
 
@@ -154,6 +173,10 @@ export async function buildPack(opts: {
   const soft: string[] = [];
   const problems = checkFixes(audit?.fixes ?? [], pageTextOf(scraped), soft);
   if ((audit?.fixes?.length ?? 0) < PRO.minFixes) problems.push(`only ${audit?.fixes?.length ?? 0} fixes; write at least ${PRO.minFixes}`);
+  const repeats = repeatedFixes(audit?.fixes ?? [], opts.free?.topFixes ?? []);
+  if (repeats.length) problems.push(...repeats.map((i) => `fix ${i + 1} repeats the free report word for word; the buyer already has it, so go deeper or pick another`));
+  const widget = (audit?.fixes ?? []).map((f: Any, i: number) => (isWidgetPlaceholder(f) ? i : -1)).filter((i: number) => i >= 0);
+  if (widget.length) problems.push(...widget.map((i: number) => `fix ${i + 1} is about a widget placeholder (0, $0, Select token), not copy; pick another`));
   if (problems.length) {
     console.warn("pro audit sent back:", problems.join(" | "));
     try {
@@ -166,7 +189,7 @@ export async function buildPack(opts: {
   const readers = cleanReaders(readersRaw);
   const avg: Record<string, number> = {};
   for (const k of SCORE_KEYS) avg[k] = Math.round((readers.reduce((s, r) => s + r.scores[k].score, 0) / readers.length) * 10) / 10;
-  const fixes = cleanFixes(audit?.fixes);
+  const fixes = cleanFixes(audit?.fixes, opts.free?.topFixes ?? []);
 
   return {
     version: PACK_VERSION,

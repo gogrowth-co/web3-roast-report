@@ -1,5 +1,5 @@
 import { assertEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
-import { attentionSummary } from "./pack.ts";
+import { attentionSummary, isWidgetPlaceholder, repeatedFixes } from "./pack.ts";
 import { rankAgainstBenchmark, DEFI_BENCHMARK } from "./benchmark.ts";
 import { weekStart } from "../_shared/pro.ts";
 
@@ -38,4 +38,13 @@ Deno.test("week starts Monday 00:00 UTC", () => {
   assertEquals(weekStart(new Date("2026-12-02T20:00:00Z")).toISOString(), "2026-11-30T00:00:00.000Z");
   assertEquals(weekStart(new Date("2026-12-06T23:59:00Z")).toISOString(), "2026-11-30T00:00:00.000Z");
   assertEquals(weekStart(new Date("2026-12-07T00:00:00Z")).toISOString(), "2026-12-07T00:00:00.000Z");
+});
+
+Deno.test("a fix that repeats the free report, or quotes a swap widget, is caught (uniswap.org replay 2026-12-02)", () => {
+  const free = [{ replaceWith: "Uniswap: Swap crypto anytime, anywhere." }];
+  assertEquals(repeatedFixes([{ replaceWith: "Uniswap: swap crypto anytime, anywhere" }, { replaceWith: "Something new for the hero" }], free), [0]);
+  assertEquals(isWidgetPlaceholder({ onPage: "Sell 0 ETH $0" }), true);
+  assertEquals(isWidgetPlaceholder({ onPage: "Select token" }), true);
+  assertEquals(isWidgetPlaceholder({ onPage: "Swap anytime, anywhere." }), false);
+  assertEquals(isWidgetPlaceholder({ onPage: "Earn $0 fees on every swap" }), false);
 });

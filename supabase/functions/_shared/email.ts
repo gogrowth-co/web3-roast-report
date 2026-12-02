@@ -278,5 +278,5 @@ export function proAlertEmail(opts: { kind: "paid" | "ready" | "warn" | "refunde
   const rows = [["Page", opts.url ?? "unknown"], ["Buyer", opts.email ?? "unknown"], ["Paid", opts.amount], ["Due by", opts.dueBy], ...(opts.note ? [["Note", opts.note]] : [])];
   const html = `<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;color:#0A2540;"><h2 style="margin:0 0 12px;">${escapeHtml(head)}</h2><table style="font-size:15px;line-height:1.6;">${rows.map(([k, v]) => `<tr><td style="padding-right:12px;color:#8B9BAD;">${k}</td><td>${escapeHtml(v)}</td></tr>`).join("")}</table>${button(opts.kind === "ready" || opts.kind === "warn" ? "Review, add Loom, send" : "Open the order", opts.adminLink)}</div>`;
   const text = [head, ...rows.map(([k, v]) => `${k}: ${v}`), "", opts.adminLink].join("\n");
-  return { subject: `${head}${opts.url ? `: ${opts.url.replace(/^https?:\/\//, "")}` : ""}`, html, text };
+  return { subject: `${head}${opts.url ? `: ${opts.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}` : ""}`, html, text };
 }
