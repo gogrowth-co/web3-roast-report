@@ -9,7 +9,7 @@ const Pricing = () => (
         <div className="lvl"><span>01</span><span>ABOUT 30 SEC</span></div>
         <h3>Free report</h3>
         <div className="price"><b>$0</b> &nbsp;with your email</div>
-        <ul><li>The 5-second test: what a stranger takes away</li><li>A score for each part of your page</li><li>6 to 10 fixes, ranked, each with the text to paste</li></ul>
+        <ul><li>The 5-second test: what a stranger takes away</li><li>A score for each part of your page</li><li>Every fix it finds, ranked, each with the text to paste</li></ul>
         <div className="cta"><button type="button" className="btn-gold" onClick={goToHeroInput}>Mark up my page →</button></div>
         <span className="bar" />
       </div>

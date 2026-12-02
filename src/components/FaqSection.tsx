@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 
 const FAQ: { q: string; a: string }[] = [
-  { q: 'What exactly do I get for free?', a: 'The full report: the 5-second test, a score for each part of your page and 6 to 10 ranked fixes, each quoting your page and giving the text to paste. You get it with your email. No card, no call.' },
+  { q: 'What exactly do I get for free?', a: 'The full report: the 5-second test, a score for each part of your page and every fix it finds, ranked, each quoting your page and giving the text to paste. You get it with your email. No card, no call.' },
   { q: 'Does it work if my project is not Web3?', a: 'Yes. It is tuned for Web3, but the checks (clarity, relevance, proof, action) work on any landing page, and the report judges your page against its own goal. The Web3-only points, like wallets and audits, simply do not apply.' },
   { q: 'How accurate is it?', a: 'It is an AI first pass, not a verdict. It reads your live page the way a stranger would and quotes what it finds, so you can check each point yourself. Scores move a few points between runs of the same page, so trust the fixes more than the number.' },
   { q: 'What is the Pro Roast, and what is the guarantee?', a: 'The Pro Roast is $49, once. I record a 20-minute video on your page and send it within 48 hours, with at least 5 specific fixes and the why behind each, in the order I would ship them. If I miss that, you get your money back.' },
   { q: 'When do I need the Growth Audit?', a: 'When the words are not the whole problem: positioning, the funnel and the strategy behind the page. It is for teams and is scoped with you, with the scope and price on mangabeira.net. Start with the free report if you are not sure.' },
-  { q: 'Is my URL kept private?', a: 'Your URL is only used to make your report.' },
+  { q: 'Is my URL kept private?', a: 'I use your URL only to make your report: a screenshot of the public page, its text and the AI review. The report opens only in your browser or through the link in your email, which carries its own key, and it stays private unless you share it. Your email gets the report and my replies. You can ask me to delete all of it at any time.' },
 ];
 
 const FaqSection = () => {

@@ -374,9 +374,22 @@ export function mergeFull(free: any, full: any): any {
     topFixes[i] = { title: f.issue, onPage: f.onPage, onPageType: f.onPageType, replaceWith: f.replaceWith, where: f.where, effort: f.effort, why: f.why };
     if (quote(f)) seen.add(quote(f));
   }
+  // The free call's filters can leave fewer than 3 (pendle.finance 2026-12-02:
+  // a cosmetic fix dropped, "Fix These 2 Today"), while the page promises 3.
+  // Top up from the full list: finished fixes on a quote not used yet.
+  const kept = topFixes.filter((t: any) => t?.replaceWith !== "[junk]");
+  for (const t of kept) if (quote(t)) seen.add(quote(t));
+  while (kept.length < 3) {
+    const k = spare.findIndex((f: any) => !used.has(f.replaceWith) && (!seen.has(quote(f)) || /^nothing\b/.test(quote(f))));
+    if (k < 0) break;
+    const f = spare.splice(k, 1)[0];
+    used.add(f.replaceWith);
+    if (quote(f)) seen.add(quote(f));
+    kept.push({ title: f.issue, onPage: f.onPage, onPageType: f.onPageType, replaceWith: f.replaceWith, where: f.where, effort: f.effort, why: f.why });
+  }
   return {
     ...free,
-    topFixes: topFixes.filter((t: any) => t?.replaceWith !== "[junk]"),
+    topFixes: kept,
     stage: "full",
     fullPending: false,
     feedback,

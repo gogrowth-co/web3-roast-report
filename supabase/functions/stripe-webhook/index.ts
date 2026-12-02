@@ -2,7 +2,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import Stripe from "https://esm.sh/stripe@14.21.0?target=deno";
-import { FROM, REPLY_TO } from "../_shared/email.ts";
+import { FROM, REPLY_TO, proConfirmedEmail, sendEmail } from "../_shared/email.ts";
 import { isRoastSale, parseProductIds } from "./roast-sale.ts";
 
 // Deno only has async Web Crypto, so signatures must be checked with
@@ -111,48 +111,10 @@ async function sendBuyerConfirmationEmail(details: {
     return;
   }
   try {
-    const resendApiKey = Deno.env.get("RESEND_API_KEY");
-    if (!resendApiKey) {
-      console.error("Buyer confirmation skipped: RESEND_API_KEY not set");
-      return;
-    }
-
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${resendApiKey}`,
-        'Content-Type': 'application/json',
-        'Idempotency-Key': `buyer-confirmation:${details.sessionId}`,
-      },
-      body: JSON.stringify({
-      from: FROM,
-      to: [details.buyerEmail],
-      reply_to: REPLY_TO,
-      subject: "Your Pro Roast is confirmed 🔥",
-      html: `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-          <h1 style="color: #333;">We got your Pro Roast order</h1>
-          <p style="font-size: 16px; color: #555;">
-            Your expert video review${details.roastUrl ? ` for <strong>${details.roastUrl}</strong>` : ""}
-            is in the queue. You'll have it in your inbox within 48 hours.
-          </p>
-          <ul style="font-size: 16px; color: #555;">
-            <li><strong>Expert Video Review</strong> — a real walkthrough with actionable fixes, not another auto-generated score.</li>
-            <li><strong>Priority Analysis</strong> — your project goes straight to the front of the queue.</li>
-            <li><strong>Follow-up Support</strong> — one follow-up question after delivery, on us.</li>
-          </ul>
-          <p style="font-size: 14px; color: #888;">
-            Questions in the meantime? Just reply to this email.
-          </p>
-        </div>
-      `,
-      }),
-      signal: AbortSignal.timeout(8000),
-    });
-
-    if (!res.ok) {
-      console.error("Resend rejected the buyer confirmation (non-fatal):", await res.text());
-    }
+    // Copy v2 lives in _shared/email.ts (proConfirmedEmail), tagged for A/B.
+    const mail = proConfirmedEmail({ url: details.roastUrl });
+    const result = await sendEmail({ to: details.buyerEmail, ...mail, idempotencyKey: `buyer-confirmation:${details.sessionId}` });
+    if (!result.ok) console.error("Buyer confirmation not sent (non-fatal):", result.error);
   } catch (error) {
     console.error("Failed to send buyer confirmation (non-fatal):", error);
   }
