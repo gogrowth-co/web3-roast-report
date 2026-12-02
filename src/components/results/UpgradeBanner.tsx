@@ -6,12 +6,16 @@ import { useIsMobile } from "@/hooks/use-mobile";
 interface UpgradeBannerProps {
   onUpgrade: () => void;
   isUpgrading: boolean;
+  label: string;
+  soldOut: boolean;
+  founding: boolean;
+  foundingLeft: number;
 }
 
 // Sticky Pro Roast offer. Shown to every visitor (gtm-roast-20): it used to
 // show anonymous visitors only a signup prompt, so cold ad traffic never saw
 // the paid offer. Checkout itself lives in Results (handleUpgradeClick).
-const UpgradeBanner = ({ onUpgrade, isUpgrading }: UpgradeBannerProps) => {
+const UpgradeBanner = ({ onUpgrade, isUpgrading, label, soldOut, founding, foundingLeft }: UpgradeBannerProps) => {
   const isMobile = useIsMobile();
   const [isHidden, setIsHidden] = useState(() => {
     try {
@@ -38,7 +42,11 @@ const UpgradeBanner = ({ onUpgrade, isUpgrading }: UpgradeBannerProps) => {
         <div className="flex items-center mb-3 sm:mb-0">
           <Sparkles className="h-5 w-5 text-amber-500 mr-2" />
           <span className="text-sm sm:text-base font-medium">
-            Limited-time: <span className="text-amber-500 font-bold">50% off</span> for early adopters. No account needed.
+            {soldOut
+              ? <>This week&apos;s 5 Pro Roasts are taken. No account needed when it reopens.</>
+              : founding
+                ? <>Founding price: <span className="text-amber-500 font-bold">{foundingLeft} of 20 left</span>, then $99. No account needed.</>
+                : <>A 10-minute video over your page, within 48 hours. No account needed.</>}
           </span>
         </div>
         <div className="flex items-center gap-3">
@@ -47,9 +55,9 @@ const UpgradeBanner = ({ onUpgrade, isUpgrading }: UpgradeBannerProps) => {
             className="bg-web3-orange hover:bg-web3-orange/90 text-web3-dark"
             size={isMobile ? "sm" : "default"}
             onClick={onUpgrade}
-            disabled={isUpgrading}
+            disabled={isUpgrading || soldOut}
           >
-            {isUpgrading ? 'Processing...' : 'Upgrade to Pro Roast for $49'}
+            {isUpgrading ? 'Processing...' : label}
           </Button>
           <button
             onClick={handleDismiss}

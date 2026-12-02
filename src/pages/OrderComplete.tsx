@@ -1,8 +1,9 @@
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { CheckCircle, ArrowUpRight, Compass } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { supabase } from '@/integrations/supabase/client';
 import { useSession } from '@/hooks/useSession';
 import SEO from '@/components/SEO';
 
@@ -16,6 +17,30 @@ const GROWTH_AUDIT_URL =
 const OrderComplete = () => {
   const { session } = useSession();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const [lookingUp, setLookingUp] = useState(true);
+
+  // Pro Roast v1: the order has its own page (status, the 3 questions, later
+  // the pack). Find it by the Stripe session and go there; the row exists
+  // from checkout, so this is one call, retried briefly for a slow network.
+  useEffect(() => {
+    const sessionId = params.get('session_id');
+    if (!sessionId) { setLookingUp(false); return; }
+    let stop = false;
+    (async () => {
+      for (let i = 0; i < 5 && !stop; i++) {
+        const { data } = await supabase.functions.invoke('pro-roast', { body: { action: 'by-session', sessionId } });
+        if (data?.key) { navigate(`/pro/${data.key}`, { replace: true }); return; }
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+      setLookingUp(false);
+    })();
+    return () => { stop = true; };
+  }, [params, navigate]);
+
+  if (lookingUp) {
+    return <div className="min-h-screen bg-web3-dark flex items-center justify-center text-gray-300">Opening your order...</div>;
+  }
 
   // Public page: buyers without an account land here too (gtm-roast-20).
   // The GA4 purchase is sent server-side by stripe-webhook, so nothing on
@@ -25,7 +50,7 @@ const OrderComplete = () => {
     <div className="min-h-screen bg-web3-dark">
       <SEO 
         title="Order Complete - Web3 ROAST Pro Upgrade"
-        description="Thank you for upgrading to Web3 ROAST Pro! Your video review will be delivered within 48 hours."
+        description="Your Pro Roast order is confirmed."
       />
       <div className="max-w-4xl mx-auto px-4 py-16 flex flex-col items-center justify-center min-h-screen">
         <div className="relative mb-8">
@@ -38,7 +63,7 @@ const OrderComplete = () => {
           <h2 className="text-2xl font-semibold mb-4">What happens next?</h2>
           
           <p className="text-gray-300 mb-6">
-            Your video review will be delivered within 48 hours. Our expert team will conduct an in-depth analysis of your Web3 project and provide personalized feedback.
+            Your Pro Roast arrives within 48 hours: three Web3 readers react to your page, an attention map of your hero, a trust check against 23 top DeFi homepages, and a 10-minute video I record over at least 5 fixes. The confirmation email has the link to your order page.
           </p>
           
           <div className="space-y-4 mb-8">

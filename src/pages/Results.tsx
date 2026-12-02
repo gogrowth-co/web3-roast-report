@@ -8,6 +8,7 @@ import FeedbackSection from '@/components/results/FeedbackSection';
 import TopFixes from '@/components/results/TopFixes';
 import ScoreSummary from '@/components/results/ScoreSummary';
 import { performanceSummary } from '@/lib/performanceSummary';
+import { useProOffer, reopensText } from "@/hooks/useProOffer";
 import UpgradeBanner from '@/components/results/UpgradeBanner';
 import GrowthAuditBridge from '@/components/results/GrowthAuditBridge';
 import SignupOverlay from '@/components/results/SignupOverlay';
@@ -29,6 +30,7 @@ const Results = () => {
   const { user } = useSession();
   const navigate = useNavigate();
   const [isUpgrading, setIsUpgrading] = useState(false);
+  const pro = useProOffer();
   const [pageTitle, setPageTitle] = useState("Loading Results - Web3 ROAST");
   const [pageDescription, setPageDescription] = useState("Analyzing your Web3 project for UX issues and conversion opportunities.");
 
@@ -206,6 +208,15 @@ const Results = () => {
       });
 
       if (error) {
+        // 409 = this week's 5 Pro Roasts are taken (create-checkout decides).
+        const ctx = (error as { context?: Response }).context;
+        let body: { soldOut?: boolean; reopensAt?: string } | null = null;
+        try { body = ctx ? await ctx.json() : null; } catch { /* not JSON */ }
+        if (body?.soldOut) {
+          toast.error(`This week's 5 Pro Roasts are taken. The next opening is ${reopensText(body.reopensAt)}.`);
+          setIsUpgrading(false);
+          return;
+        }
         throw new Error(error.message);
       }
 
@@ -333,17 +344,17 @@ const Results = () => {
                 className="w-full group relative overflow-hidden"
                 variant="default"
                 size="lg"
-                disabled={isUpgrading}
+                disabled={isUpgrading || pro.soldOut}
                 onClick={handleUpgradeClick}
               >
                 <div className="absolute inset-0 bg-web3-orange group-hover:bg-web3-orange/90 transition-all"></div>
                 <div className="relative flex items-center justify-center gap-2">
                   <Sparkles className="h-5 w-5" />
-                  <span>{isUpgrading ? 'Processing...' : 'Upgrade to Pro Roast for $49'}</span>
+                  <span>{isUpgrading ? 'Processing...' : pro.buttonLabel}</span>
                 </div>
               </Button>
               <p className="text-sm text-gray-400 text-center mt-2">
-                A 20-minute video walkthrough I record myself. No account needed.
+                {pro.subline} No account needed.
               </p>
             </div>
             )}
@@ -430,17 +441,17 @@ const Results = () => {
                 className="w-full group relative overflow-hidden"
                 variant="default"
                 size="lg"
-                disabled={isUpgrading}
+                disabled={isUpgrading || pro.soldOut}
                 onClick={handleUpgradeClick}
               >
                 <div className="absolute inset-0 bg-web3-orange group-hover:bg-web3-orange/90 transition-all"></div>
                 <div className="relative flex items-center justify-center gap-2">
                   <Sparkles className="h-5 w-5" />
-                  <span>{isUpgrading ? 'Processing...' : 'Upgrade to Pro Roast for $49'}</span>
+                  <span>{isUpgrading ? 'Processing...' : pro.buttonLabel}</span>
                 </div>
               </Button>
               <p className="text-sm text-gray-400 text-center mt-2">
-                A 20-minute video walkthrough I record myself. No account needed.
+                {pro.subline} No account needed.
               </p>
             </div>
             )}
@@ -460,7 +471,7 @@ const Results = () => {
       {/* One ask at a time: a visitor who has not given an email sees only the
           free-report form; the Pro Roast and Growth Audit offers appear once
           the report is unlocked. */}
-      {!locked && <UpgradeBanner onUpgrade={handleUpgradeClick} isUpgrading={isUpgrading} />}
+      {!locked && <UpgradeBanner onUpgrade={handleUpgradeClick} isUpgrading={isUpgrading} label={pro.buttonLabel} soldOut={pro.soldOut} founding={pro.offer?.founding ?? true} foundingLeft={pro.offer?.foundingLeft ?? 20} />}
     </div>
   );
 };

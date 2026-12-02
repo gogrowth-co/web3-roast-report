@@ -16,6 +16,7 @@ import NotFound from "./pages/NotFound";
 import Results from "./pages/Results";
 import SharedRoast from "./pages/SharedRoast";
 import OrderComplete from "./pages/OrderComplete";
+import ProRoast from "./pages/ProRoast";
 import About from "./pages/About";
 import Dashboard from "./pages/Dashboard";
 import PendingRoastClaimer from "@/components/PendingRoastClaimer";
@@ -66,6 +67,7 @@ const App = () => {
                 path="/order-complete" 
                 element={<OrderComplete />} 
               />
+              <Route path="/pro/:key" element={<ProRoast />} />
               <Route path="/about" element={<About />} />
               <Route path="/privacy" element={<Privacy />} />
               <Route path="*" element={<NotFound />} />

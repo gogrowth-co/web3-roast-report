@@ -16,8 +16,8 @@ const Pricing = () => (
       <div className="rung r3">
         <div className="lvl"><span>02</span><span>48 H</span></div>
         <h3>Pro Roast</h3>
-        <div className="price"><b>$49</b> &nbsp;once</div>
-        <ul><li>A 20-minute video I record on your page</li><li>The why behind each fix, in the order I would ship them</li></ul>
+        <div className="price"><b>$49</b> &nbsp;founding price, first 20 orders</div>
+        <ul><li>Three Web3 readers react to your page</li><li>An attention map of your hero</li><li>Your trust signals against 23 top DeFi homepages</li><li>A 10-minute video I record over at least 5 fixes, in the order I would ship them</li></ul>
         <p className="guar"><b>In 48 hours with at least 5 specific fixes,</b> or your money back.</p>
         <div className="cta"><button type="button" className="btn-line" onClick={goToHeroInput}>Book a Pro Roast</button></div>
       </div>

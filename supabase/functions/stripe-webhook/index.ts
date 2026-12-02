@@ -2,7 +2,8 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import Stripe from "https://esm.sh/stripe@14.21.0?target=deno";
-import { FROM, REPLY_TO, proConfirmedEmail, sendEmail } from "../_shared/email.ts";
+import { FROM, REPLY_TO, SITE, proAlertEmail, proConfirmedEmail, sendEmail } from "../_shared/email.ts";
+import { PRO, randomHex } from "../_shared/pro.ts";
 import { submitHubspotForm } from "../_shared/hubspot.ts";
 import { isRoastSale, parseProductIds } from "./roast-sale.ts";
 
@@ -106,6 +107,8 @@ async function sendBuyerConfirmationEmail(details: {
   buyerEmail: string | null;
   roastUrl: string | null;
   sessionId: string;
+  packLink: string;
+  dueBy: string;
 }) {
   if (!details.buyerEmail) {
     console.error("Buyer confirmation skipped: no buyer email on the session");
@@ -113,12 +116,46 @@ async function sendBuyerConfirmationEmail(details: {
   }
   try {
     // Copy v2 lives in _shared/email.ts (proConfirmedEmail), tagged for A/B.
-    const mail = proConfirmedEmail({ url: details.roastUrl });
+    const mail = proConfirmedEmail({ url: details.roastUrl, packLink: details.packLink, dueBy: details.dueBy });
     const result = await sendEmail({ to: details.buyerEmail, ...mail, idempotencyKey: `buyer-confirmation:${details.sessionId}` });
     if (!result.ok) console.error("Buyer confirmation not sent (non-fatal):", result.error);
   } catch (error) {
     console.error("Failed to send buyer confirmation (non-fatal):", error);
   }
+}
+
+const dueText = (iso: string) => new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + " UTC";
+
+/**
+ * Pro Roast v1 (Gabriel 2026-12-02): the order row created at checkout turns
+ * paid here, with its 48-hour deadline. A Roast sale with no row (an old
+ * payment link) gets one, so every sale is fulfilled the same way. Retries
+ * of the same event keep the first paid_at.
+ */
+// deno-lint-ignore no-explicit-any
+async function markProPaid(supabase: any, opts: { sessionId: string; roastId: string | null; roastUrl: string | null; buyerEmail: string | null; amount: number | null; paymentIntent: string | null; founding: boolean }) {
+  const now = new Date();
+  const { data: existing } = await supabase.from('pro_roasts').select('*').eq('session_id', opts.sessionId).maybeSingle();
+  if (existing?.paid_at) return existing;
+  const paid = {
+    status: 'paid',
+    paid_at: now.toISOString(),
+    deadline_at: new Date(now.getTime() + PRO.deliveryHours * 3_600_000).toISOString(),
+    payment_intent: opts.paymentIntent,
+    ...(opts.buyerEmail ? { email: opts.buyerEmail } : {}),
+    ...(opts.amount != null ? { amount_cents: opts.amount } : {}),
+    ...(opts.roastUrl ? { url: opts.roastUrl } : {}),
+  };
+  if (existing) {
+    const { data } = await supabase.from('pro_roasts').update(paid).eq('id', existing.id).is('paid_at', null).select('*');
+    return data?.[0] ?? existing;
+  }
+  const { data, error } = await supabase.from('pro_roasts').insert({
+    key: randomHex(12), admin_token: randomHex(24), session_id: opts.sessionId,
+    roast_id: opts.roastId, founding: opts.founding, ...paid,
+  }).select('*');
+  if (error) console.error('pro_roasts insert failed:', error.message);
+  return data?.[0] ?? null;
 }
 
 // Per https://developers.openai.com/ads/conversions-api: match identifiers
@@ -359,16 +396,41 @@ serve(async (req) => {
       // fires at create-checkout time; order_created is the matching event for
       // an actually completed sale. sourceUrl must be where the PURCHASE
       // happened, not `roastUrl` (the customer's own audited site).
+      const pro = await markProPaid(supabase, {
+        sessionId,
+        roastId,
+        roastUrl,
+        buyerEmail,
+        amount: session.amount_total ?? null,
+        paymentIntent: typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id ?? null,
+        founding: metadata?.founding !== '0',
+      });
+      const proAlert = pro
+        ? proAlertEmail({
+            kind: 'paid',
+            url: pro.url ?? roastUrl,
+            email: buyerEmail,
+            amount: session.amount_total != null ? `$${(session.amount_total / 100).toFixed(2)}${pro.founding ? ' (founding)' : ''}` : 'unknown',
+            dueBy: dueText(pro.deadline_at),
+            adminLink: `${SITE}/pro/${pro.key}?admin=${pro.admin_token}`,
+            note: 'The pack builds by itself (heatmap, readers, trust audit, fixes). You get a second email when it is ready for your 10-minute Loom.',
+          })
+        : null;
+
       const notifications = Promise.all([
-        sendFulfillmentAlert({
-          buyerEmail,
-          amount: session.amount_total ?? null,
-          currency: session.currency ?? null,
-          sessionId,
-          roastId,
-          roastUrl,
-        }),
-        sendBuyerConfirmationEmail({ buyerEmail, roastUrl, sessionId }),
+        proAlert
+          ? sendEmail({ to: FULFILLMENT_INBOX, subject: proAlert.subject, html: proAlert.html, text: proAlert.text, idempotencyKey: `fulfillment-alert:${sessionId}` })
+          : sendFulfillmentAlert({
+              buyerEmail,
+              amount: session.amount_total ?? null,
+              currency: session.currency ?? null,
+              sessionId,
+              roastId,
+              roastUrl,
+            }),
+        pro
+          ? sendBuyerConfirmationEmail({ buyerEmail, roastUrl: pro.url ?? roastUrl, sessionId, packLink: `${SITE}/pro/${pro.key}`, dueBy: dueText(pro.deadline_at) })
+          : Promise.resolve(),
         // The buyer becomes a Customer in HubSpot (the form sets the stage).
         buyerEmail
           ? submitHubspotForm({

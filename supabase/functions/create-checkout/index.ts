@@ -2,6 +2,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import Stripe from "https://esm.sh/stripe@14.21.0?target=deno";
+import { currentOffer, randomHex } from "../_shared/pro.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -188,15 +189,39 @@ serve(async (req) => {
     const origin = req.headers.get('origin') ?? '';
     const backToResults = `${origin}/results/${roastId}${typeof leadToken === 'string' && leadToken ? `?k=${encodeURIComponent(leadToken)}` : ''}`;
 
+    // Pro Roast v1 (Gabriel 2026-12-02): 5 orders a week, $49 for the first
+    // 20 paid orders, then $99. The amount is decided here, never by the
+    // client; the product stays the one STRIPE_PRICE_ID belongs to.
+    const offer = await currentOffer(supabase);
+    if (offer.soldOut) {
+      return new Response(
+        JSON.stringify({ error: 'sold_out', soldOut: true, reopensAt: offer.reopensAt }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 409 },
+      );
+    }
+    const basePrice = await stripe.prices.retrieve(priceId);
+    const productId = typeof basePrice.product === 'string' ? basePrice.product : basePrice.product.id;
+    const lineItem = basePrice.unit_amount === offer.priceCents
+      ? { price: priceId, quantity: 1 }
+      : { price_data: { currency: basePrice.currency, product: productId, unit_amount: offer.priceCents }, quantity: 1 };
+
+    // Look up the page this roast is about, for the order row.
+    let roastUrl: string | null = null;
+    {
+      const { data: a } = await supabase.from('anonymous_roasts').select('url').eq('id', roastId).maybeSingle();
+      roastUrl = a?.url ?? null;
+      if (!roastUrl) {
+        const { data: s } = await supabase.from('roasts').select('url').eq('id', roastId).maybeSingle();
+        roastUrl = s?.url ?? null;
+      }
+    }
+
     // Create a Stripe checkout session
     const session = await stripe.checkout.sessions.create({
       ...(knownEmail ? { customer_email: knownEmail } : {}),
-      line_items: [
-        {
-          price: priceId,
-          quantity: 1,
-        },
-      ],
+      line_items: [lineItem],
+      // An open checkout holds one of the week's seats; 30 minutes is Stripe's minimum.
+      expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
       mode: 'payment',
       // {CHECKOUT_SESSION_ID} is a literal Stripe template placeholder --
       // Stripe substitutes the real session id before redirecting. Lets
@@ -215,7 +240,7 @@ serve(async (req) => {
       // forward it with the order_created event too, once the sale is real.
       // ga_cid lets stripe-webhook send the GA4 purchase server-side, into the
       // buyer's own session, whether or not they ever reach /order-complete.
-      metadata: { roastId, origin, oppref: oppref ?? '', ga_cid: gaClientId ?? '' },
+      metadata: { roastId, origin, oppref: oppref ?? '', ga_cid: gaClientId ?? '', product: 'pro_roast_v1', founding: offer.founding ? '1' : '0' },
     });
 
     // Save the checkout session to the purchases table
@@ -234,6 +259,20 @@ serve(async (req) => {
     if (insertError) {
       console.error('Error inserting purchase record:', insertError);
     }
+
+    // The Pro Roast order itself, so the thank-you page can take the intake
+    // before or after Stripe's webhook lands.
+    const { error: proError } = await supabase.from('pro_roasts').insert({
+      key: randomHex(12),
+      admin_token: randomHex(24),
+      session_id: session.id,
+      roast_id: roastId,
+      url: roastUrl,
+      email: knownEmail,
+      amount_cents: session.amount_total ?? offer.priceCents,
+      founding: offer.founding,
+    });
+    if (proError) console.error('Error inserting pro_roasts row:', proError);
 
     // Real checkout-intent signal for the ChatGPT Ads campaigns pointing at
     // roast.mangabeira.net -- until this existed, those campaigns had zero
