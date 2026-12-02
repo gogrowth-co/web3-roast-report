@@ -432,7 +432,7 @@ serve(async (req) => {
           ? sendBuyerConfirmationEmail({ buyerEmail, roastUrl: pro.url ?? roastUrl, sessionId, packLink: `${SITE}/pro/${pro.key}`, dueBy: dueText(pro.deadline_at) })
           : Promise.resolve(),
         // The buyer becomes a Customer in HubSpot (the form sets the stage).
-        buyerEmail
+        buyerEmail && (session.amount_total ?? 0) > 0
           ? submitHubspotForm({
               form: 'proRoast',
               email: buyerEmail,
@@ -441,7 +441,8 @@ serve(async (req) => {
               pageName: 'Web3 ROAST: Pro Roast order',
             })
           : Promise.resolve(),
-        sendConversionEvent({
+        // A no-cost order (100% coupon, live replay) is not a sale: no ad or GA4 signal.
+        (session.amount_total ?? 0) === 0 ? Promise.resolve() : sendConversionEvent({
           type: 'order_created',
           amount: session.amount_total ?? 0, // Stripe's amount_total is already in cents
           currency: session.currency ?? 'usd',
@@ -450,7 +451,7 @@ serve(async (req) => {
           email: buyerEmail,
           oppref: metadata?.oppref || null,
         }),
-        sendGa4Purchase({
+        (session.amount_total ?? 0) === 0 ? Promise.resolve() : sendGa4Purchase({
           clientId: metadata?.ga_cid || null,
           transactionId: sessionId,
           value: (session.amount_total ?? 0) / 100,

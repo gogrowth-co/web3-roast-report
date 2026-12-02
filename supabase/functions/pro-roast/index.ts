@@ -124,7 +124,7 @@ async function deliver(r: Row, loomUrl: string, note: string | null) {
   if (row.email) {
     const m = proDeliveredEmail({ url: row.url, packLink: packLink(row), fixes: row.pack?.fixes?.length ?? PRO.minFixes });
     await sendEmail({ to: row.email, subject: m.subject, html: m.html, text: m.text, idempotencyKey: `pro-delivered-${row.id}`, tags: m.tags });
-    await submitHubspotForm({ form: "proRoast", email: row.email, fields: { mangabeira_lead_product: "web3_roast", web3_roast_page_url: row.url, web3_roast_stage: "pro_roast_delivered" }, pageUri: packLink(row), pageName: "Web3 ROAST: Pro Roast delivered" });
+    if (row.amount_cents) await submitHubspotForm({ form: "proRoast", email: row.email, fields: { mangabeira_lead_product: "web3_roast", web3_roast_page_url: row.url, web3_roast_stage: "pro_roast_delivered" }, pageUri: packLink(row), pageName: "Web3 ROAST: Pro Roast delivered" });
   }
   return { ok: true };
 }
@@ -170,6 +170,7 @@ async function sweep() {
   // 4. 48 hours passed and not delivered: refund automatically (the pack still goes out).
   const { data: overdue } = await supabase.from("pro_roasts").select("*").in("status", ["paid", "building", "review", "failed"]).is("refunded_at", null).lt("deadline_at", new Date(now).toISOString());
   for (const r of overdue ?? []) {
+    if (!r.amount_cents) continue; // no-cost order: nothing to refund
     try { await refund(r, "late"); out.refunded++; } catch (e) { console.error("auto refund failed", r.id, e instanceof Error ? e.message : e); }
   }
   // 5. Day 30: the same page through the same test, before and after to the buyer.

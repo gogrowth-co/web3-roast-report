@@ -6,7 +6,7 @@ import { currentOffer, randomHex } from "../_shared/pro.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-pro-secret',
 };
 
 // Account has exactly one OpenAI Ads pixel (confirmed via the live
@@ -216,10 +216,25 @@ serve(async (req) => {
       }
     }
 
+    // Live replay of the whole Pro Roast path (done means replayed live):
+    // with the internal secret, the session carries a one-time 100% coupon,
+    // so a real Stripe checkout and webhook run at no cost. A no-cost order
+    // never counts as a sale (offer counts, conversions, refunds skip it).
+    const internalSecret = Deno.env.get('PRO_ROAST_INTERNAL_SECRET');
+    let discounts: { coupon: string }[] | undefined;
+    if (requestData.replay === true && internalSecret && req.headers.get('x-pro-secret') === internalSecret) {
+      const coupon = await stripe.coupons.create({
+        percent_off: 100, duration: 'once', max_redemptions: 1,
+        redeem_by: Math.floor(Date.now() / 1000) + 3600, name: 'Pro Roast live replay',
+      });
+      discounts = [{ coupon: coupon.id }];
+    }
+
     // Create a Stripe checkout session
     const session = await stripe.checkout.sessions.create({
       ...(knownEmail ? { customer_email: knownEmail } : {}),
       line_items: [lineItem],
+      ...(discounts ? { discounts } : {}),
       // An open checkout holds one of the week's seats; 30 minutes is Stripe's minimum.
       expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
       mode: 'payment',
@@ -280,7 +295,7 @@ serve(async (req) => {
     // here). Matches the account's existing checkout_started event type, so
     // it feeds straight into the conversion_event_setting_ids campaigns
     // already reference -- no new event or campaign change needed.
-    await sendConversionEvent({
+    if (!discounts) await sendConversionEvent({
       type: 'checkout_started',
       amount: session.amount_total ?? 0, // Stripe's amount_total is already in cents
       currency: session.currency ?? 'usd',

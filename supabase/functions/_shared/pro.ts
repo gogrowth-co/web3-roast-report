@@ -28,8 +28,8 @@ export const randomHex = (bytes: number) =>
 /** What the next buyer pays and whether this week still has room. */
 export async function currentOffer(supabase: Db, now = new Date()) {
   const ws = weekStart(now);
-  const { count: paidTotal } = await supabase.from("pro_roasts").select("id", { count: "exact", head: true }).not("paid_at", "is", null);
-  const { count: paidThisWeek } = await supabase.from("pro_roasts").select("id", { count: "exact", head: true }).gte("paid_at", ws.toISOString());
+  const { count: paidTotal } = await supabase.from("pro_roasts").select("id", { count: "exact", head: true }).not("paid_at", "is", null).gt("amount_cents", 0);
+  const { count: paidThisWeek } = await supabase.from("pro_roasts").select("id", { count: "exact", head: true }).gte("paid_at", ws.toISOString()).gt("amount_cents", 0);
   // Open checkouts hold a seat for their 30 minutes, so a burst cannot oversell the week.
   const { count: openCheckouts } = await supabase.from("pro_roasts").select("id", { count: "exact", head: true })
     .eq("status", "pending_payment").gte("created_at", new Date(now.getTime() - 30 * 60_000).toISOString());
