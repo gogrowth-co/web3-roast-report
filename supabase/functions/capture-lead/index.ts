@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { escapeHtml, leadEmail, REPLY_TO, sendEmail, SITE } from "../_shared/email.ts";
+import { submitHubspotForm } from "../_shared/hubspot.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -92,6 +93,24 @@ serve(async (req) => {
     } catch (mailError) {
       console.error("Lead email failed (non-fatal):", mailError);
     }
+
+    // The lead goes to HubSpot as a contact (Lead stage, set by the form), every time the
+    // email is given, so the score and link stay current. Never blocks the unlock.
+    let domain = String(roast.url);
+    try { domain = new URL(String(roast.url)).hostname.replace(/^www\./, ""); } catch { /* keep raw */ }
+    await submitHubspotForm({
+      form: "freeReport",
+      email,
+      fields: {
+        mangabeira_lead_product: "web3_roast",
+        web3_roast_page_url: String(roast.url),
+        web3_roast_score: typeof roast.score === "number" ? roast.score : null,
+        web3_roast_report_link: reportLink,
+        web3_roast_stage: "free_report",
+      },
+      pageUri: `${SITE}/results/${roastId}`,
+      pageName: `Web3 ROAST report: ${domain}`,
+    });
 
     if (isNewLead) {
       const safeUrl = escapeHtml(String(roast.url));

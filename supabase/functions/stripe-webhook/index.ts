@@ -3,6 +3,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import Stripe from "https://esm.sh/stripe@14.21.0?target=deno";
 import { FROM, REPLY_TO, proConfirmedEmail, sendEmail } from "../_shared/email.ts";
+import { submitHubspotForm } from "../_shared/hubspot.ts";
 import { isRoastSale, parseProductIds } from "./roast-sale.ts";
 
 // Deno only has async Web Crypto, so signatures must be checked with
@@ -368,6 +369,16 @@ serve(async (req) => {
           roastUrl,
         }),
         sendBuyerConfirmationEmail({ buyerEmail, roastUrl, sessionId }),
+        // The buyer becomes a Customer in HubSpot (the form sets the stage).
+        buyerEmail
+          ? submitHubspotForm({
+              form: 'proRoast',
+              email: buyerEmail,
+              fields: { mangabeira_lead_product: 'web3_roast', web3_roast_page_url: roastUrl, web3_roast_stage: 'pro_roast_bought' },
+              pageUri: `${checkoutOrigin}/order-complete`,
+              pageName: 'Web3 ROAST: Pro Roast order',
+            })
+          : Promise.resolve(),
         sendConversionEvent({
           type: 'order_created',
           amount: session.amount_total ?? 0, // Stripe's amount_total is already in cents
