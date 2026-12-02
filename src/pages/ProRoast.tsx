@@ -19,7 +19,7 @@ type Pack = any;
 interface Order {
   key: string; status: string; url: string | null; dueBy?: string; paid?: boolean; intake: { audience?: string; action?: string; competitor?: string } | null;
   delivered?: boolean; deliveredAt?: string | null; loomUrl?: string | null; note?: string | null; pack?: Pack | null; reroast?: any; refunded?: boolean;
-  admin?: boolean; email?: string; amount?: string; error?: string | null; attempts?: number; intakeAfterBuild?: boolean; heatmap?: any;
+  heatmapImages?: Record<string, string> | null; admin?: boolean; email?: string; amount?: string; error?: string | null; attempts?: number; intakeAfterBuild?: boolean; heatmap?: any;
 }
 
 const call = async (body: Record<string, unknown>) => {
@@ -158,7 +158,7 @@ function AdminBar({ order, refresh }: { order: Order; refresh: () => void }) {
 function PackView({ order }: { order: Order }) {
   const p: Pack = order.pack;
   const [view, setView] = useState<"heatmap" | "screenshot" | "fog">("heatmap");
-  const images = order.heatmap?.images ?? p?.attention?.images ?? {};
+  const images = order.heatmapImages ?? order.heatmap?.images ?? {};
   const embed = order.loomUrl ? loomEmbed(order.loomUrl) : null;
   if (!p) return null;
   const a = p.attention;

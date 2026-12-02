@@ -71,7 +71,7 @@ export function attentionSummary(h: Any) {
   };
 }
 
-const RULES = `Writing rules: plain English, short sentences, no em dashes, no hype, no "clearly", no "leverage", no "seamless". Quote the page exactly when you say what is on it. Never invent facts about the project (numbers, auditors, partners, team): when the page lacks a fact, say it is missing and write the fix with a [placeholder] for it. Judge the page behind cookie banners and pop-ups, never the banner itself. Return one JSON object only.`;
+const RULES = `Writing rules: plain English, short sentences, no em dashes, no hype, no "clearly", no "leverage", no "seamless". Quote the page exactly when you say what is on it. Never invent facts about the project (numbers, auditors, investors, partners, team, volume): when the page lacks a fact, say it is missing and write the fix with a [placeholder] for it, for example "Audited by [auditor]". Never name an auditor, investor or partner the page itself does not name. "[animated number]" in the page text marks a live counter our scanner caught moving: say "a live counter", never quote the marker. Judge the page behind cookie banners and pop-ups, never the banner itself. Return one JSON object only.`;
 
 function readersPrompt(url: string, ctx: string, intake?: Intake | null) {
   return `You run a message test on the homepage ${url} with three simulated Web3 readers. Each one sees the screenshot and the page text for the first time and answers in their own voice.
@@ -143,6 +143,8 @@ export function isWidgetPlaceholder(f: Any): boolean {
   return /\$0(\.00)?\s*$/.test(on) || /\b(sell|buy|you pay|you receive)\s+0\b/i.test(on) || /^select token$/i.test(on.trim());
 }
 
+const unmark = (t: string) => t.replace(/\[animated number\]/g, "a live counter");
+
 export async function buildPack(opts: {
   url: string;
   screenshotUrl: string | null;
@@ -201,7 +203,7 @@ export async function buildPack(opts: {
     readers,
     readerAverages: avg,
     attention,
-    trust: (Array.isArray(audit?.trust) ? audit.trust : []).slice(0, 8).map((t: Any) => ({ check: plain(t?.check), status: ["pass", "weak", "missing"].includes(t?.status) ? t.status : "weak", onPage: plain(t?.onPage), fix: plain(t?.fix) })),
+    trust: (Array.isArray(audit?.trust) ? audit.trust : []).slice(0, 8).map((t: Any) => ({ check: plain(t?.check), status: ["pass", "weak", "missing"].includes(t?.status) ? t.status : "weak", onPage: unmark(plain(t?.onPage)), fix: unmark(plain(t?.fix)) })),
     benchmark: opts.freeScore != null ? rankAgainstBenchmark(opts.freeScore) : null,
     fiveSecond: opts.free?.fiveSecond ?? null,
     heroRewrites: (Array.isArray(audit?.heroRewrites) ? audit.heroRewrites : []).slice(0, 3).map((h: Any) => ({ angle: plain(h?.angle), headline: plain(h?.headline), subhead: plain(h?.subhead), cta: plain(h?.cta) })),

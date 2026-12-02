@@ -195,6 +195,8 @@ function publicView(r: Row, admin: boolean) {
     loomUrl: delivered || admin ? r.loom_url : null,
     note: delivered || admin ? r.note : null,
     pack: delivered || admin ? r.pack : null,
+    // The heatmap pictures belong to the pack the buyer sees (scores stay admin-only).
+    heatmapImages: delivered || admin ? r.heatmap?.images ?? null : null,
     reroast: r.reroast ?? null,
     refunded: !!r.refunded_at,
     ...(admin ? { admin: true, email: r.email, amount: money(r), error: r.error, attempts: r.attempts, intakeAfterBuild: !!(r.intake_at && r.pack_ready_at && r.intake_at > r.pack_ready_at), heatmap: r.heatmap ?? null } : {}),
