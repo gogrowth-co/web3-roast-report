@@ -197,7 +197,8 @@ export function isCosmetic(f: any): boolean {
 // deno-lint-ignore no-explicit-any
 export function isOverlay(f: any): boolean {
   const on = String(f?.onPage ?? ""), rw = String(f?.replaceWith ?? ""), all = `${f?.issue ?? ""} ${f?.title ?? ""} ${rw}`;
-  return /^\s*(?:disclaimer|terms of (?:use|service)|by (?:using|accessing) this)/i.test(on)
+  return /^\s*(?:disclaimer|terms of (?:use|service)|by (?:using|accessing) this)|website-hosted user interface|\bthis "?interface"?\b.{0,40}\bopen source\b/i.test(on)
+    || /\bdisclaimer\b/i.test(all)
     || /\b(?:remove|hide|close|dismiss|delay)\b.{0,30}\b(?:pop-?up|modal|disclaimer|overlay)\b/i.test(all);
 }
 
@@ -355,10 +356,19 @@ export function mergeFull(free: any, full: any): any {
   const used = new Set(topFixes.map((t: any) => String(t?.replaceWith ?? "")));
   const spare = fixMap.filter((f: any) => !PH.test(f.replaceWith) && f.replaceWith !== DELETE_IT && !used.has(f.replaceWith))
     .sort((a: any, b: any) => (a.onPageType === "copy" ? 0 : 1) - (b.onPageType === "copy" ? 0 : 1));
+  // Two top fixes on the same quote read as one fix twice (compound.xyz,
+  // jup.ag, euler.finance on 2026-12-02: two rewrites of the same headline).
+  const quote = (t: any) => String(t?.onPage ?? "").trim().toLowerCase();
+  const seen = new Set<string>();
   for (let i = 0; i < topFixes.length; i++) {
-    if (!PH.test(String(topFixes[i]?.replaceWith ?? "")) || spare.length === 0) continue;
-    const f = spare.shift();
+    const q = quote(topFixes[i]);
+    const dup = q && !/^nothing\b/.test(q) && seen.has(q);
+    if (!dup && !PH.test(String(topFixes[i]?.replaceWith ?? ""))) { if (q) seen.add(q); continue; }
+    const k = spare.findIndex((f: any) => !seen.has(quote(f)) || /^nothing\b/.test(quote(f)));
+    if (k < 0) continue;
+    const f = spare.splice(k, 1)[0];
     topFixes[i] = { title: f.issue, onPage: f.onPage, onPageType: f.onPageType, replaceWith: f.replaceWith, where: f.where, effort: f.effort, why: f.why };
+    if (quote(f)) seen.add(quote(f));
   }
   return {
     ...free,
