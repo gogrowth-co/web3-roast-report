@@ -17,7 +17,7 @@ const ROWS = [
 const Reports = () => (
   <section id="reports" className="lp-sec">
     <div className="top">
-      <h2>13 of 23 top DeFi homepages<br />failed the 5-second test.</h2>
+      <h2>11 of 23 top DeFi homepages<br />failed the 5-second test.</h2>
       <p className="note">In December 2026 I ran 23 of the biggest DeFi homepages through the same tool you are about to use. The most common miss: a headline that names a &quot;layer&quot; or &quot;infrastructure&quot; and never says what you can do. Five of them, reports published in full:</p>
     </div>
     <div className="ledger paper">
@@ -33,7 +33,7 @@ const Reports = () => (
       ))}
       <div className="hand">Ethena and Sky passed. <b>I published those too.</b></div>
     </div>
-    <p className="fine">Public homepages, run by the live tool on 1 Dec 2026, one run each. Each report scores six parts of the page: hero, message, call to action, proof, flow and Web3 fit. Not affiliated with any of these teams. A tool that says every page is broken is a sales pitch, not a diagnosis.</p>
+    <p className="fine">Public homepages, run by the live tool on 1 Dec 2026, one run each; compound.finance and raydium.io were run again on 2 Dec after the tool learned to skip their notice and disclaimer pop-ups (both passed). Each report scores six parts of the page: hero, message, call to action, proof, flow and Web3 fit. Not affiliated with any of these teams. A tool that says every page is broken is a sales pitch, not a diagnosis.</p>
   </section>
 );
 
