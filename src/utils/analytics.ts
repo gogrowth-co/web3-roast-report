@@ -36,6 +36,18 @@ export const trackPageView = (rawPath: string) => {
 };
 
 // Track an event
+// GTM sees dataLayer events, not gtag() calls: the X and TikTok conversion tags in
+// GTM-59L6ZZKM fire on these (CE roast_url_submit, CE roast_lead), whatever the
+// button text says.
+const pushDataLayer = (event: string) => {
+  try {
+    const w = window as unknown as { dataLayer?: unknown[] };
+    (w.dataLayer = w.dataLayer || []).push({ event });
+  } catch (_) {
+    // measurement never breaks the page
+  }
+};
+
 export const trackEvent = (
   eventName: string,
   eventParams?: Record<string, any>
@@ -79,6 +91,7 @@ export const trackOaiPageView = (path: string) =>
 // Track URL submission
 export const trackUrlSubmission = (url: string) => {
   oaiMeasure('custom', { type: 'custom' }, { custom_event_name: 'scan_started' });
+  pushDataLayer('roast_url_submit');
   trackEvent('url_submission', {
     url: url.replace(/^https?:\/\//, '').split('/')[0] // Only track domain for privacy
   });
@@ -97,6 +110,7 @@ export const trackBeginCheckout = () => {
 // Gave an email to get the full free report.
 export const trackGenerateLead = () => {
   oaiMeasure('lead_created', { type: 'customer_action' });
+  pushDataLayer('roast_lead');
   trackEvent('generate_lead', { lead_source: 'free_roast_report' });
 };
 
