@@ -39,7 +39,7 @@ const FIX_RULES = `Rules for every fix:
 - Every fix must change what a cold visitor understands, believes or does. Never spend a fix on the logo, brand colours, badge or label size, the order of nav links, the favicon or the cookie banner.
 - A disclaimer, terms or age pop-up, a cookie banner or a region notice may cover the page in the screenshot. Judge the page behind it, using the page text; never make the pop-up a fix and never score the page down for it.
 - Use only facts that appear on the page or in the verified data. Never invent numbers, auditors, partners or users.
-- Before you write a placeholder, look at the whole page and the screenshot: if the fact is anywhere on the page (auditor names or logos, partners, numbers, years live), use the real thing and say where to move it from ("Move the auditor names from your 'Secure and battle tested' section up under the TVL"). A bracketed placeholder ([TVL as of today]) is only for a fact the page does not have at all.
+- Before you write a placeholder, look at the whole page and the screenshot: if the fact is anywhere on the page (auditor names or logos, partners, numbers, years live), use the real thing and say where to move it from ("Move the auditor names from your 'Secure and battle tested' section up under the TVL"). A bracketed placeholder ([TVL as of today]) is only for a fact the page does not have at all. Placeholders are always in square brackets, never letters like $X or Y million.
 - Banned in replaceWith and quickWin: "clearly state", "benefit-driven", "compelling", "consider", "optimize", "enhance", "leverage", "improve the", "value proposition", "more engaging", "user-friendly", "seamless".
 - "effort" is honest: "5 min" (copy swap), "1 hour" (new section, real numbers), "1 day" (new asset, page change).
 - Write "replaceWith" in the page's own language (a Korean page gets Korean copy); everything else in English.
@@ -341,7 +341,8 @@ export function mergeFull(free: any, full: any): any {
   // The free call (no thinking) can still leave a placeholder the full
   // report filled with the page's own facts (lido.fi 2026-12-01: "[Auditor 1]"
   // free, "Certora, MixBytes, OpenZeppelin" full). Take the filled one.
-  const PH = /\[[^\]]+\]/;
+  // Brackets, or letter stand-ins ("Over $X Billion in volume. Y Million users", jup.ag 2026-12-02).
+  const PH = /\[[^\]]+\]|\$[XYZN]\b|\b[XYZN] (?:Billion|Million|Thousand|users|chains|protocols|networks)\b/;
   const words = (t: string) => (t.toLowerCase().match(/[a-z]{5,}/g) ?? []).filter((w) => !["about", "their", "there", "which", "section", "page"].includes(w));
   const topFixes = (free.topFixes ?? []).map((t: any) => {
     if (!PH.test(String(t?.replaceWith ?? ""))) return t;
@@ -353,6 +354,9 @@ export function mergeFull(free: any, full: any): any {
   // of a report (jup.ag, euler.finance, babylonlabs.io, rocketpool.net on
   // 2026-12-01). Swap it for a finished fix from the full list; the template
   // stays in the full list, where filling in a fact is expected.
+  // Template junk scraped from a script (raydium.io: '&quot;],&quot;text&quot;:&quot;{0} + {1}') with nothing to paste.
+  const junk = (t: any) => !String(t?.replaceWith ?? "").trim() || /&quot;|\{\d\}/.test(String(t?.onPage ?? ""));
+  for (let i = 0; i < topFixes.length; i++) if (junk(topFixes[i])) topFixes[i] = { ...topFixes[i], replaceWith: "[junk]" };
   const used = new Set(topFixes.map((t: any) => String(t?.replaceWith ?? "")));
   const spare = fixMap.filter((f: any) => !PH.test(f.replaceWith) && f.replaceWith !== DELETE_IT && !used.has(f.replaceWith))
     .sort((a: any, b: any) => (a.onPageType === "copy" ? 0 : 1) - (b.onPageType === "copy" ? 0 : 1));
@@ -372,7 +376,7 @@ export function mergeFull(free: any, full: any): any {
   }
   return {
     ...free,
-    topFixes,
+    topFixes: topFixes.filter((t: any) => t?.replaceWith !== "[junk]"),
     stage: "full",
     fullPending: false,
     feedback,
