@@ -49,6 +49,41 @@ const TOOL_COOKIES = /^(_ga|_gid|_gcl|_clck|_clsk|_ttp|_twclid|_tt_enable_cookie
 
 let holding = 0;
 
+// X's pixel (uwt.js) has no consent or revoke call, and once it has run on a page it keeps sending its
+// automatic events (button clicks, time on page) to analytics.twitter.com and t.co. After Decline those
+// requests are dropped here, on this document, for as long as the choice stays "deny" (Accept lets them
+// through again). On later pages GTM never loads the X tags, since ad_storage is denied.
+const X_HOSTS = /^https?:\/\/([a-z0-9-]+\.)*(analytics\.twitter\.com|t\.co|ads-twitter\.com|ads-api\.x\.com)\//i;
+let xGuard = false;
+function guardXRequests() {
+  if (xGuard || typeof window === "undefined") return;
+  xGuard = true;
+  const blocked = (url: unknown) => readChoice() === "deny" && X_HOSTS.test(String(url ?? ""));
+  try {
+    const desc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src");
+    if (desc?.set && desc.get) {
+      Object.defineProperty(HTMLImageElement.prototype, "src", {
+        configurable: true, enumerable: desc.enumerable, get: desc.get,
+        set(this: HTMLImageElement, v: string) { if (!blocked(v)) desc.set!.call(this, v); },
+      });
+    }
+    const beacon = navigator.sendBeacon?.bind(navigator);
+    if (beacon) navigator.sendBeacon = (url: string | URL, data?: BodyInit | null) => (blocked(url) ? true : beacon(url, data));
+    const fetcher = window.fetch.bind(window);
+    window.fetch = (input: RequestInfo | URL, init?: RequestInit) =>
+      blocked(typeof input === "string" || input instanceof URL ? input : input.url)
+        ? Promise.resolve(new Response(null, { status: 204 }))
+        : fetcher(input, init);
+    const open = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function (this: XMLHttpRequest, method: string, url: string | URL, ...rest: unknown[]) {
+      // a blocked XHR goes nowhere: point it at nothing the browser will send
+      return (open as (...a: unknown[]) => void).call(this, method, blocked(url) ? "data:," : url, ...rest);
+    } as typeof XMLHttpRequest.prototype.open;
+  } catch {
+    // never break the page over a pixel
+  }
+}
+
 function clearToolCookies() {
   // GA and Google Ads set their cookies on the parent domain (.mangabeira.net), so every suffix of the host is tried
   const labels = location.hostname.split(".");
@@ -77,6 +112,7 @@ export function choose(value: Choice): void {
       w.ttq?.disableCookie?.();
       clearToolCookies();
       w.oaiq?.("consent", false);
+      guardXRequests();
       try { localStorage.removeItem("oppref"); } catch { /* storage blocked */ }
       // TikTok's loaded script keeps writing its session cookies (ttcsid) on this document after revoke: clear them for as long as
       // the document lives (index.html clears any leftover on the next page load)
