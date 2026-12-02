@@ -1,5 +1,5 @@
 import { assertEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
-import { attentionSummary, isWidgetPlaceholder, repeatedFixes } from "./pack.ts";
+import { attentionSummary, isWidgetPlaceholder, locate, repeatedFixes } from "./pack.ts";
 import { rankAgainstBenchmark, DEFI_BENCHMARK } from "./benchmark.ts";
 import { weekStart } from "../_shared/pro.ts";
 
@@ -47,4 +47,22 @@ Deno.test("a fix that repeats the free report, or quotes a swap widget, is caugh
   assertEquals(isWidgetPlaceholder({ onPage: "Select token" }), true);
   assertEquals(isWidgetPlaceholder({ onPage: "Swap anytime, anywhere." }), false);
   assertEquals(isWidgetPlaceholder({ onPage: "Earn $0 fees on every swap" }), false);
+});
+
+Deno.test("a quote finds the tightest box on the page; a missing element finds none", () => {
+  const blocks = [
+    { text: "Swap anytime, anywhere. Buy and sell crypto", box: { x: 0, y: 100, width: 900, height: 200 } },
+    { text: "Swap anytime, anywhere.", box: { x: 357, y: 121, width: 726, height: 76 } },
+  ];
+  assertEquals(locate("Swap anytime, anywhere.", blocks)?.y, 121);
+  assertEquals(locate("Nothing: no audits are linked", blocks), null);
+  assertEquals(locate("Not on this page at all", blocks), null);
+});
+
+Deno.test("a short span inside the quote does not win over the sentence (uniswap.org 2026-12-02)", () => {
+  const blocks = [
+    { text: "zero app fees", box: { x: 733, y: 585, width: 108, height: 22 } },
+    { text: "Buy and sell crypto with zero app fees on 23+ networks including Ethereum, Unichain, and Base.", box: { x: 505, y: 584, width: 430, height: 48 } },
+  ];
+  assertEquals(locate("Buy and sell crypto with zero app fees on 23+ networks including Ethereum, Unichain, and Base.", blocks)?.x, 505);
 });

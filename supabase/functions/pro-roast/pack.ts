@@ -12,7 +12,7 @@ import { checkFixes, pageTextOf, pasteText, plain, isCounterArtifact, isCosmetic
 import { rankAgainstBenchmark } from "./benchmark.ts";
 import { PRO } from "../_shared/pro.ts";
 
-export const PACK_VERSION = 1;
+export const PACK_VERSION = 2;
 export const CTA_AVERAGE_SHARE = 0.04; // Attention Insight: CTAs average 4% of attention on landing pages
 
 const READERS = [
@@ -60,18 +60,32 @@ export function attentionSummary(h: Any) {
     .filter((e: Any) => e !== cta && e !== headline && e.attention_share >= 0.02)
     .sort(byShare)
     .slice(0, 4)
-    .map((e: Any) => ({ role: e.role, text: label(e).slice(0, 50) || (e.role === "image" ? "an image" : e.role), share: pct(e.attention_share) }));
+    .map((e: Any) => ({ role: e.role, text: label(e).slice(0, 50) || (e.role === "image" ? "an image" : e.role), share: pct(e.attention_share), box: e.box }));
+  // The whole page (Attention Insight's full-page report: share per marked
+  // area, buttons average about 2.4% on a full page, 4% on a first screen).
+  const full = h.full ?? null;
+  const page = full ? {
+    width: full.width, height: full.height,
+    screens: (full.screens ?? []).map((x: Any) => ({ ...x, share: pct(x.share) })),
+    areas: (full.elements ?? [])
+      .filter((e: Any) => (e.role === "cta" && isButtonLabel(e)) || (e.role === "headline" && label(e).length >= 4))
+      .sort((a: Any, b: Any) => (b.screen_share ?? b.attention_share) - (a.screen_share ?? a.attention_share)).slice(0, 12)
+      .map((e: Any) => ({ role: e.role === "cta" ? "button" : "headline", text: label(e).slice(0, 60), share: pct(e.screen_share ?? e.attention_share), screen: e.screen ?? null, box: e.box })),
+  } : null;
   return {
     clarity: h.clarity ?? null,
     focalPoints: h.focal_points ?? null,
-    topCta: cta ? { text: label(cta).slice(0, 60), share: pct(cta.attention_share), contrast: cta.contrast_ratio ?? null } : null,
-    topHeadline: headline ? { text: label(headline).slice(0, 90), share: pct(headline.attention_share) } : null,
+    topCta: cta ? { text: label(cta).slice(0, 60), share: pct(cta.attention_share), contrast: cta.contrast_ratio ?? null, box: cta.box } : null,
+    topHeadline: headline ? { text: label(headline).slice(0, 90), share: pct(headline.attention_share), box: headline.box } : null,
     others,
     ctaBelowAverage: cta ? cta.attention_share < CTA_AVERAGE_SHARE : null,
+    page,
+    lowContrast: above.filter((e: Any) => e.role === "cta" && isButtonLabel(e) && e.contrast_ratio != null && e.contrast_ratio < 3)
+      .slice(0, 4).map((e: Any) => ({ text: label(e).slice(0, 40), ratio: e.contrast_ratio, box: e.box })),
   };
 }
 
-const RULES = `Writing rules: plain English, short sentences, no em dashes, no hype, no "clearly", no "leverage", no "seamless". Quote the page exactly when you say what is on it. Never invent facts about the project (numbers, auditors, investors, partners, team, volume): when the page lacks a fact, say it is missing and write the fix with a [placeholder] for it, for example "Audited by [auditor]". Never name an auditor, investor or partner the page itself does not name. "[animated number]" in the page text marks a live counter our scanner caught moving: say "a live counter", never quote the marker. Judge the page behind cookie banners and pop-ups, never the banner itself. Return one JSON object only.`;
+const RULES = `Writing rules: write like a friendly marketer talking to a founder over coffee. Everyday words, short sentences. No design or UX jargon: never "visual hierarchy", "focal point", "saliency", "value proposition", "conversion funnel", "CTA" (say "the main button"), "above the fold" (say "the first screen"). No em dashes, no hype, no "clearly", no "leverage", no "seamless". Quote the page exactly when you say what is on it. Never invent facts about the project (numbers, auditors, investors, partners, team, volume): when the page lacks a fact, say it is missing and write the fix with a [placeholder] for it, for example "Audited by [auditor]". Never name an auditor, investor or partner the page itself does not name. "[animated number]" in the page text marks a live counter our scanner caught moving: say "a live counter", never quote the marker. Judge the page behind cookie banners and pop-ups, never the banner itself. Return one JSON object only.`;
 
 function readersPrompt(url: string, ctx: string, intake?: Intake | null) {
   return `You run a message test on the homepage ${url} with three simulated Web3 readers. Each one sees the screenshot and the page text for the first time and answers in their own voice.
@@ -94,10 +108,12 @@ function auditPrompt(url: string, ctx: string, free: Any, attention: Any, intake
 
 Sections to return:
 1. "trust": the Web3 trust audit. One row for each check: audits (named auditor, linked report), live numbers (TVL, volume, users, with a source), docs, team or backers, risk disclosure, chains and wallets supported, and "wallet ask" (does the page ask to connect or launch the app before it explains what the product does). status is "pass", "weak" or "missing"; "onPage" quotes or describes what is there; "fix" says what to add and where.
-2. "heroRewrites": exactly 3 hero options, each {"angle":"", "headline":"", "subhead":"", "cta":""}: one category-first (says what it is in the first words), one outcome-first (what the user gets), one proof-first (leads with a number or proof the page actually has, or a [placeholder]). Headline at most 10 words.
-3. "jargon": every term a newcomer would not understand, {"term":"", "plain":""} with a plain replacement that fits the sentence. Up to 8.
+2. "currentHero": the hero as it is now, quoted exactly from the page: {"headline":"", "subhead":"", "cta":""}.
+   "heroRewrites": exactly 3 hero options, each {"angle":"", "headline":"", "subhead":"", "cta":""}: one category-first (says what it is in the first words), one outcome-first (what the user gets), one proof-first (leads with a number or proof the page actually has, or a [placeholder]). Headline at most 10 words.
+3. "jargon": every word a crypto newcomer (holds some coins on an exchange, never used DeFi) would not understand, quoted as it appears on the page: {"term":"", "plain":"", "explainedOnPage": true|false, "faq": {"q":"", "a":""} | null}. "plain" is a replacement that fits the sentence. When the page never explains the term, add "faq": a short FAQ question a newcomer would ask and a two-sentence answer the founder can paste (with [placeholders] for facts the page lacks). Up to 8.
 4. "claims": every big claim on the page, {"claim":"", "status":"proven"|"unproven"|"vague", "note":""}. proven = the page shows the evidence next to it.
-5. "sectionOrder": the recommended order of the homepage sections, as short names, with the hero first, plus "sectionOrderWhy" in one or two sentences.
+5. "currentOrder": the homepage sections as they are now, top to bottom, each {"name":"", "quote":""} where quote is the section's heading copied exactly from the page.
+   "sectionOrder": the recommended order, each {"name":"", "what":"", "new": true|false} (what = one line on what goes in it; new = the page does not have this section yet), hero first, plus "sectionOrderWhy" in one or two sentences.
 6. "fixes": at least ${PRO.minFixes} and at most 8 fixes in the order to ship them (biggest effect for the least work first). Each {"title":"", "where":"", "onPage":"", "onPageType":"copy"|"visual"|"missing", "replaceWith":"", "why":"", "effort":"5 min"|"1 hour"|"half a day"}. onPage quotes the page exactly (or "Nothing: ..." when missing). replaceWith is the finished text to paste, never an instruction. Do not repeat these fixes from the free report word for word; build on them or go deeper:
 ${known || "(none)"}
 Swap and deposit widgets show placeholder values (0, $0, "Select token"): they are form inputs, not copy, so they are never a fix.
@@ -127,6 +143,33 @@ function cleanFixes(list: Any[], freeFixes: Any[] = []) {
     .filter((f, i) => !isCounterArtifact(f) && !isCosmetic(f) && !isOverlay(f) && !isWidgetPlaceholder(f) && !repeats.has(i))
     .slice(0, 8)
     .map((f) => ({ title: plain(f?.title), where: String(f?.where ?? ""), onPage: plain(f?.onPage), onPageType: String(f?.onPageType ?? "copy"), replaceWith: pasteText(f), why: plain(f?.why), effort: String(f?.effort ?? "") }));
+}
+
+type Box = { x: number; y: number; width: number; height: number };
+const norm = (t: unknown) => String(t ?? "").toLowerCase().replace(/[“”"'‘’`]/g, "").replace(/\s+/g, " ").trim();
+
+/**
+ * Where on the page a quote sits, so the pack can draw its red-pen mark on it.
+ * Looks through the Attention Engine's text blocks and elements (page
+ * coordinates, 1440 px wide) and keeps the tightest box that contains the
+ * quote. Null when the quote is not on the page (a missing element).
+ */
+export function locate(quote: unknown, blocks: Any[]): Box | null {
+  const q = norm(quote).replace(/^nothing\b.*$/, "").slice(0, 60);
+  if (q.length < 3) return null;
+  let whole: Any = null;
+  let part: Any = null;
+  for (const b of blocks ?? []) {
+    const t = norm(b?.text);
+    if (!t || !b?.box) continue;
+    const area = b.box.width * b.box.height;
+    if (t.includes(q)) {
+      if (!whole || area < whole.area) whole = { box: b.box, area };
+    } else if (t.length >= Math.max(10, q.length * 0.6) && q.includes(t)) {
+      if (!part || t.length > part.len) part = { box: b.box, len: t.length };
+    }
+  }
+  return whole?.box ?? part?.box ?? null;
 }
 
 const squash = (t: unknown) => String(t ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -191,7 +234,19 @@ export async function buildPack(opts: {
   const readers = cleanReaders(readersRaw);
   const avg: Record<string, number> = {};
   for (const k of SCORE_KEYS) avg[k] = Math.round((readers.reduce((s, r) => s + r.scores[k].score, 0) / readers.length) * 10) / 10;
-  const fixes = cleanFixes(audit?.fixes, opts.free?.topFixes ?? []);
+  let fixes = cleanFixes(audit?.fixes, opts.free?.topFixes ?? []);
+  if (fixes.length < PRO.minFixes) {
+    try {
+      const have = [...fixes, ...(opts.free?.topFixes ?? [])].map((f: Any) => `- "${f.onPage}" -> "${f.replaceWith}"`).join("\n");
+      const more = await callModel(auditPrompt(opts.url, ctx, opts.free, attention, opts.intake),
+        `Write ${PRO.minFixes - fixes.length + 2} MORE fixes for ${opts.url}, different from these (the buyer already has them):\n${have}\nReturn {"fixes":[...]} only, same fix shape and rules.`, shot, opts.aiKeys, "pro-more-fixes");
+      fixes = [...fixes, ...cleanFixes(more?.fixes, [...(opts.free?.topFixes ?? []), ...fixes])].slice(0, 8);
+    } catch (e) {
+      console.error("pro top-up failed:", e instanceof Error ? e.message : e);
+    }
+  }
+  const blocks = [...(opts.heatmap?.full?.text_blocks ?? []), ...(opts.heatmap?.full?.elements ?? opts.heatmap?.elements ?? [])];
+  const at = (q: unknown) => locate(q, blocks);
 
   return {
     version: PACK_VERSION,
@@ -203,15 +258,24 @@ export async function buildPack(opts: {
     readers,
     readerAverages: avg,
     attention,
-    trust: (Array.isArray(audit?.trust) ? audit.trust : []).slice(0, 8).map((t: Any) => ({ check: plain(t?.check), status: ["pass", "weak", "missing"].includes(t?.status) ? t.status : "weak", onPage: unmark(plain(t?.onPage)), fix: unmark(plain(t?.fix)) })),
+    trust: (Array.isArray(audit?.trust) ? audit.trust : []).slice(0, 8).map((t: Any) => ({ check: plain(t?.check), status: ["pass", "weak", "missing"].includes(t?.status) ? t.status : "weak", onPage: unmark(plain(t?.onPage)), fix: unmark(plain(t?.fix)), box: at(t?.onPage) })),
     benchmark: opts.freeScore != null ? rankAgainstBenchmark(opts.freeScore) : null,
     fiveSecond: opts.free?.fiveSecond ?? null,
+    currentHero: audit?.currentHero ? {
+      headline: plain(audit.currentHero.headline), subhead: plain(audit.currentHero.subhead), cta: plain(audit.currentHero.cta),
+      headlineBox: at(audit.currentHero.headline) ?? attention?.topHeadline?.box ?? null,
+      subheadBox: at(audit.currentHero.subhead), ctaBox: at(audit.currentHero.cta) ?? attention?.topCta?.box ?? null,
+    } : null,
     heroRewrites: (Array.isArray(audit?.heroRewrites) ? audit.heroRewrites : []).slice(0, 3).map((h: Any) => ({ angle: plain(h?.angle), headline: plain(h?.headline), subhead: plain(h?.subhead), cta: plain(h?.cta) })),
-    jargon: (Array.isArray(audit?.jargon) ? audit.jargon : []).slice(0, 8).map((j: Any) => ({ term: plain(j?.term), plain: plain(j?.plain) })),
-    claims: (Array.isArray(audit?.claims) ? audit.claims : []).slice(0, 10).map((c: Any) => ({ claim: plain(c?.claim), status: ["proven", "unproven", "vague"].includes(c?.status) ? c.status : "vague", note: plain(c?.note) })),
-    sectionOrder: (Array.isArray(audit?.sectionOrder) ? audit.sectionOrder : []).slice(0, 12).map((s: Any) => plain(s)),
+    jargon: (Array.isArray(audit?.jargon) ? audit.jargon : []).slice(0, 8).map((j: Any) => ({
+      term: plain(j?.term), plain: plain(j?.plain), explainedOnPage: j?.explainedOnPage === true,
+      faq: j?.faq?.q ? { q: plain(j.faq.q), a: plain(j.faq.a) } : null, box: at(j?.term),
+    })),
+    claims: (Array.isArray(audit?.claims) ? audit.claims : []).slice(0, 10).map((c: Any) => ({ claim: plain(c?.claim), status: ["proven", "unproven", "vague"].includes(c?.status) ? c.status : "vague", note: plain(c?.note), box: at(c?.claim) })),
+    currentOrder: (Array.isArray(audit?.currentOrder) ? audit.currentOrder : []).slice(0, 14).map((x: Any) => ({ name: plain(x?.name ?? x), box: at(x?.quote) })),
+    sectionOrder: (Array.isArray(audit?.sectionOrder) ? audit.sectionOrder : []).slice(0, 12).map((x: Any) => (typeof x === "string" ? { name: plain(x), what: "", new: false } : { name: plain(x?.name), what: plain(x?.what), new: x?.new === true })),
     sectionOrderWhy: plain(audit?.sectionOrderWhy),
-    fixes,
-    checks: { quoteWarnings: soft, sentBack: problems, scrapeOk: !!scraped?.success && !scraped?.blocked, heatmap: !!attention, fixesOk: fixes.length >= PRO.minFixes },
+    fixes: fixes.map((f) => ({ ...f, box: f.onPageType === "missing" ? null : at(f.onPage) })),
+    checks: { quoteWarnings: soft, sentBack: problems, scrapeOk: !!scraped?.success && !scraped?.blocked, heatmap: !!attention, fullPage: !!attention?.page && attention.page.height > 1200, fixesOk: fixes.length >= PRO.minFixes },
   };
 }

@@ -232,10 +232,11 @@ serve(async (req) => {
       if (body.ok && body.scores) {
         const urls: Record<string, string> = {};
         for (const [name, b64] of Object.entries(body.images ?? {})) {
-          if (!/^(heatmap|screenshot|fog|full_heatmap)$/.test(name) || typeof b64 !== "string") continue;
+          if (!/^(heatmap|screenshot|fog|full_screenshot|full_heatmap|full_fog)$/.test(name) || typeof b64 !== "string") continue;
           const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-          const path = `${r.key}/${name}.png`;
-          const { error } = await supabase.storage.from("pro-roast").upload(path, bytes, { contentType: "image/png", upsert: true });
+          const jpg = name.startsWith("full_");
+          const path = `${r.key}/${name}.${jpg ? "jpg" : "png"}`;
+          const { error } = await supabase.storage.from("pro-roast").upload(path, bytes, { contentType: jpg ? "image/jpeg" : "image/png", upsert: true });
           if (!error) urls[name] = supabase.storage.from("pro-roast").getPublicUrl(path).data.publicUrl;
           else console.error("upload failed", path, error.message);
         }
