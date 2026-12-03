@@ -199,7 +199,7 @@ function publicView(r: Row, admin: boolean) {
     heatmapImages: delivered || admin ? r.heatmap?.images ?? null : null,
     reroast: r.reroast ?? null,
     refunded: !!r.refunded_at,
-    ...(admin ? { admin: true, email: r.email, amount: money(r), error: r.error, attempts: r.attempts, intakeAfterBuild: !!(r.intake_at && r.pack_ready_at && r.intake_at > r.pack_ready_at), heatmap: r.heatmap ?? null } : {}),
+    ...(admin ? { admin: true, email: r.email, amount: money(r), error: r.error, attempts: r.attempts, intakeAfterBuild: !!(r.intake_at && r.pack_ready_at && r.intake_at > r.pack_ready_at), heatmap: r.heatmap ?? null, editedAt: r.edited_at ?? null, hasOriginal: !!r.pack_original } : {}),
   };
 }
 
@@ -283,9 +283,30 @@ serve(async (req) => {
       return json(await deliver(r, loom, clean(body.note, 600) || null));
     }
     if (action === "refund") return json(await refund(r, "requested"));
+    // Gabriel edits the pack in place before (or after) sending it. The pack as
+    // built is kept once, so "Undo my edits" can bring it back.
+    if (action === "save-pack") {
+      if (!["review", "delivered"].includes(r.status)) return json({ error: `cannot edit a ${r.status} order` }, 409);
+      const pack = body.pack;
+      if (!pack || typeof pack !== "object" || !Array.isArray(pack.fixes) || !Array.isArray(pack.readers)) return json({ error: "not a pack" }, 400);
+      if (JSON.stringify(pack).length > 600_000) return json({ error: "pack too large" }, 413);
+      // Fields that come from the system, not from writing, stay as built.
+      const kept = { version: r.pack?.version, builtAt: r.pack?.builtAt, buildMs: r.pack?.buildMs, url: r.pack?.url, checks: r.pack?.checks, attention: r.pack?.attention, benchmark: r.pack?.benchmark };
+      const next = { ...pack, ...kept, editedAt: new Date().toISOString() };
+      const update: Record<string, unknown> = { pack: next, edited_at: next.editedAt };
+      if (!r.pack_original) update.pack_original = r.pack;
+      const { error } = await supabase.from("pro_roasts").update(update).eq("id", r.id);
+      if (error) return json({ error: error.message }, 500);
+      return json({ ok: true, editedAt: next.editedAt });
+    }
+    if (action === "undo-edits") {
+      if (!r.pack_original) return json({ ok: true, nothing: true });
+      await supabase.from("pro_roasts").update({ pack: r.pack_original, pack_original: null, edited_at: null }).eq("id", r.id);
+      return json({ ok: true });
+    }
     if (action === "rebuild") {
       if (!["review", "failed", "paid"].includes(r.status)) return json({ error: `cannot rebuild a ${r.status} order` }, 409);
-      await supabase.from("pro_roasts").update({ status: "paid", attempts: 0 }).eq("id", r.id);
+      await supabase.from("pro_roasts").update({ status: "paid", attempts: 0, pack_original: null, edited_at: null }).eq("id", r.id);
       background(build(r.id));
       return json({ ok: true });
     }

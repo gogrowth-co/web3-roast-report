@@ -56,3 +56,9 @@ create extension if not exists pg_cron;
 --     headers := jsonb_build_object('Content-Type','application/json','x-pro-secret',(select decrypted_secret from vault.decrypted_secrets where name='pro_roast_internal_secret')),
 --     body := '{"action":"sweep"}'::jsonb, timeout_milliseconds := 120000);
 -- $job$);   (applied 2026-12-02 through the Management API)
+
+-- Gabriel edits the pack before sending (2026-12-02): the built pack is kept
+-- once as pack_original so his edits can be undone.
+alter table public.pro_roasts
+  add column if not exists pack_original jsonb,
+  add column if not exists edited_at timestamptz;
