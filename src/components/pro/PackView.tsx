@@ -8,6 +8,7 @@ import Fixes from "./Fixes";
 import HeroOptions from "./HeroOptions";
 import { Claims, Jargon } from "./Words";
 import SectionOrder from "./SectionOrder";
+import { Ed, EditCtx, EditApi } from "./edit";
 import "./pro.css";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -28,8 +29,9 @@ const NAV = [
 ];
 
 /** The delivered Pro Roast pack: their own page, marked up in red pen. */
-export default function PackView({ order, domain }: { order: any; domain: string }) {
-  const p = order.pack;
+export default function PackView({ order, domain, pack, edit }: { order: any; domain: string; pack?: any; edit?: EditApi }) {
+  const p = pack ?? order.pack;
+  const editing = !!edit?.on;
   const images = order.heatmapImages ?? order.heatmap?.images ?? {};
   const pageHeight = Number(p?.attention?.page?.height) || 0;
   const [natH, setNatH] = useState(0);
@@ -48,27 +50,30 @@ export default function PackView({ order, domain }: { order: any; domain: string
   }), [images.full_screenshot, images.full_heatmap, images.full_fog, images.screenshot, images.heatmap, images.fog, pageHeight, natH, p?.boxOffsetY]);
 
   if (!p) return null;
+  // Gabriel's note can be rewritten in the pack; it wins over the one sent with the video.
+  const note: string | null = typeof p.note === "string" ? p.note : order.note ?? null;
   const embed = order.loomUrl ? loomEmbed(order.loomUrl) : null;
   const when = order.deliveredAt ?? p.builtAt;
   const date = when ? new Date(when).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
   const has: Record<string, boolean> = {
-    readers: p.readers?.length > 0, attention: true, trust: p.trust?.length > 0 || !!p.benchmark, fixes: p.fixes?.length > 0,
-    hero: p.heroRewrites?.length > 0, jargon: p.jargon?.length > 0, claims: p.claims?.length > 0, order: p.sectionOrder?.length > 0,
+    readers: p.readers?.length > 0, attention: true, trust: p.trust?.length > 0 || !!p.benchmark, fixes: p.fixes?.length > 0 || editing,
+    hero: p.heroRewrites?.length > 0, jargon: p.jargon?.length > 0, claims: p.claims?.length > 0, order: p.sectionOrder?.length > 0 || (editing && Array.isArray(p.sectionOrder)),
   };
   const nums: Record<string, string> = {};
   let k = 0;
   NAV.forEach(([id]) => { if (has[id]) nums[id] = String(++k).padStart(2, "0"); });
 
   return (
+    <EditCtx.Provider value={edit ?? { on: false, change: () => {} }}>
     <ShotCtx.Provider value={shots}>
-      <div className="pr">
+      <div className={`pr ${editing ? "pr-editing" : ""}`}>
         <Cover p={p} domain={domain} date={date} />
 
-        {(order.note || order.loomUrl) && (
+        {(note || order.loomUrl || editing) && (
           <section className="pr-sec pr-walk" aria-label="My walkthrough">
             <div className="pr-kicker"><b>VIDEO</b> MY WALKTHROUGH</div>
             <h2>I walk you through your page and this pack</h2>
-            {order.note && <p className="pr-hand pr-walk-note">{order.note}</p>}
+            {(note || editing) && <p className="pr-hand pr-walk-note"><Ed path={["note"]} value={note} label="My note on top of the pack" placeholder="One line from you on top of the pack (empty hides it)" /></p>}
             {embed ? (
               <div className="pr-video"><iframe src={embed} allowFullScreen title="Pro Roast walkthrough video" /></div>
             ) : order.loomUrl ? <a className="pr-link" href={order.loomUrl} target="_blank" rel="noreferrer">Watch the video</a> : null}
@@ -90,5 +95,6 @@ export default function PackView({ order, domain }: { order: any; domain: string
         {has.order && <SectionOrder p={p} n={nums.order} />}
       </div>
     </ShotCtx.Provider>
+    </EditCtx.Provider>
   );
 }

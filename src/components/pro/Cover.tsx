@@ -1,11 +1,13 @@
 import { Crop, Pen, at, useFix, useShots } from "./shot";
 import { ovalPath, tightBox, wavyPath } from "./pen";
+import { Ed, useShow } from "./edit";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 /** The opener: the short version next to their first screen, marked up like the hero proof sheet. */
 export default function Cover({ p, domain, date }: { p: any; domain: string; date: string }) {
   const s = useShots();
+  const show = useShow();
   const fix = useFix();
   const a = p.attention ?? {};
   const hero = p.currentHero ?? {};
@@ -30,7 +32,7 @@ export default function Cover({ p, domain, date }: { p: any; domain: string; dat
       <div className="pr-cover-left">
         <div className="pr-kicker"><b>PRO ROAST</b> {domain}{date ? ` · ${date}` : ""}</div>
         <h2 className="pr-cover-h">The short version</h2>
-        {p.verdict && <p className="pr-verdict">{p.verdict}</p>}
+        {show(p.verdict) && <p className="pr-verdict"><Ed path={["verdict"]} value={p.verdict} label="The short version" /></p>}
         <dl className="pr-stats">
           {p.benchmark?.score != null && <div><dt>Score</dt><dd>{p.benchmark.score}<small>/100</small></dd></div>}
           {p.benchmark?.of && <div><dt>Beats</dt><dd>{p.benchmark.beats}<small> of {p.benchmark.of}</small></dd><span>top DeFi homepages</span></div>}

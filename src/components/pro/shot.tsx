@@ -43,6 +43,20 @@ export function useSeen<T extends Element>() {
   return { ref, seen };
 }
 
+/** True on phone-width screens (crops then zoom closer to stay readable). */
+export function useNarrow(max = 767) {
+  const q = `(max-width:${max}px)`;
+  const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.(q).matches);
+  useEffect(() => {
+    const m = window.matchMedia?.(q);
+    if (!m) return;
+    const on = () => setNarrow(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, [q]);
+  return narrow;
+}
+
 export type Layer = "shot" | "heat" | "fog";
 
 interface CropProps {

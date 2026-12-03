@@ -1,14 +1,15 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Check, Printer } from "lucide-react";
+import { Check, PenLine, Printer } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import SEO from "@/components/SEO";
 import PackView from "@/components/pro/PackView";
+import { usePackEditor } from "@/components/pro/usePackEditor";
 
 // Pro Roast v1 order page (spec locked by Gabriel 2026-12-02). One page, three
 // readers: the buyer before delivery (status + 3 optional questions), the
@@ -21,6 +22,20 @@ interface Order {
   key: string; status: string; url: string | null; dueBy?: string; paid?: boolean; intake: { audience?: string; action?: string; competitor?: string } | null;
   delivered?: boolean; deliveredAt?: string | null; loomUrl?: string | null; note?: string | null; pack?: Pack | null; reroast?: any; refunded?: boolean;
   heatmapImages?: Record<string, string> | null; admin?: boolean; email?: string; amount?: string; error?: string | null; attempts?: number; intakeAfterBuild?: boolean; heatmap?: any;
+  editedAt?: string | null; hasOriginal?: boolean;
+}
+type Editor = ReturnType<typeof usePackEditor>;
+const EDITABLE = ["review", "delivered"];
+const hhmm = (d?: Date) => (d ? d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "");
+
+/** Where Gabriel's edits stand, in words. */
+function SaveLine({ editor }: { editor: Editor }) {
+  const s = editor.state;
+  if (s.kind === "saving") return <span className="text-gray-300">Saving...</span>;
+  if (s.kind === "error") return <span className="text-red-300">Couldn't save. <button type="button" className="underline min-h-[40px]" onClick={() => editor.retry()}>Retry</button></span>;
+  if (editor.dirty) return <span className="text-gray-300">Unsaved changes...</span>;
+  if (s.kind === "saved") return <span className="text-green-300">Saved {hhmm(s.at)}</span>;
+  return <span className="text-gray-400">Every change saves by itself.</span>;
 }
 
 const call = async (body: Record<string, unknown>) => {
@@ -79,12 +94,13 @@ function Intake({ order, onSaved }: { order: Order; onSaved: () => void }) {
   );
 }
 
-function AdminBar({ order, refresh }: { order: Order; refresh: () => void }) {
+function AdminBar({ order, refresh, editor }: { order: Order; refresh: () => void; editor: Editor }) {
   const [loom, setLoom] = useState(order.loomUrl ?? "");
   const [note, setNote] = useState(order.note ?? "");
   const [busy, setBusy] = useState<string | null>(null);
   const admin = new URLSearchParams(window.location.search).get("admin") ?? "";
   const run = async (action: string, extra: Record<string, unknown> = {}, confirmText?: string) => {
+    if (action === "approve" && editor.dirty) { toast.error("Your edits are still saving. Wait for \"Saved\", then send."); return; }
     if (confirmText && !window.confirm(confirmText)) return;
     setBusy(action);
     try { await call({ action, key: order.key, admin, ...extra }); toast.success(action === "approve" ? "Sent to the buyer." : action === "refund" ? "Refunded." : "Rebuilding: about 2 minutes."); refresh(); }
@@ -100,6 +116,21 @@ function AdminBar({ order, refresh }: { order: Order; refresh: () => void }) {
         <span>Buyer: {order.email ?? "unknown"}</span><span>Paid: {order.amount}</span><span>Due: {due(order.dueBy)}</span>
         <span>Heatmap: {order.heatmap?.state ?? "pending"}{order.heatmap?.backend ? ` (${order.heatmap.backend})` : ""}</span>
       </div>
+      {EDITABLE.includes(order.status) && order.pack && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+          <Button onClick={editor.toggle} aria-pressed={editor.on} className={editor.on ? "bg-web3-orange text-web3-dark hover:bg-web3-orange/90" : "bg-white text-web3-dark hover:bg-white/90"}>
+            <PenLine className="h-4 w-4 mr-2" />{editor.on ? "Done editing" : "Edit pack"}
+          </Button>
+          <SaveLine editor={editor} />
+          {(order.editedAt || editor.draft) && <span className="rounded bg-web3-orange/15 px-2 py-1 text-xs font-semibold text-web3-orange">Edited{order.editedAt ? ` ${new Date(order.editedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}</span>}
+          {(order.hasOriginal || editor.state.kind === "saved") && (
+            <button type="button" className="min-h-[40px] text-gray-300 underline hover:text-white" onClick={async () => {
+              if (!window.confirm("Undo all my edits and go back to the pack as it was built? This cannot be undone.")) return;
+              try { await editor.undoAll(); toast.success("Back to the pack as built."); refresh(); } catch (e) { toast.error(e instanceof Error ? e.message : "Could not undo"); }
+            }}>Undo my edits</button>
+          )}
+        </div>
+      )}
       {order.error && <p className="text-sm text-red-300">Last build error: {order.error}</p>}
       {order.intakeAfterBuild && <p className="text-sm text-amber-300">The buyer answered the questions after the pack was built. Rebuild to use them.</p>}
       {checks && (!checks.fixesOk || !checks.scrapeOk || checks.quoteWarnings?.length > 0) && (
@@ -115,7 +146,7 @@ function AdminBar({ order, refresh }: { order: Order; refresh: () => void }) {
         </div>
       )}
       <div className="flex flex-wrap gap-3">
-        {["review", "failed", "paid"].includes(order.status) && <Button variant="outline" disabled={!!busy} onClick={() => run("rebuild", {}, "Build the pack again? The current one is replaced.")}>{busy === "rebuild" ? "Starting..." : "Rebuild pack"}</Button>}
+        {["review", "failed", "paid"].includes(order.status) && <Button variant="outline" disabled={!!busy} onClick={() => run("rebuild", {}, order.editedAt || editor.draft ? "Build the pack again? The current one is replaced and all your edits are thrown away." : "Build the pack again? The current one is replaced.")}>{busy === "rebuild" ? "Starting..." : "Rebuild pack"}</Button>}
         {!order.refunded && <Button variant="outline" className="border-red-500/50 text-red-300" disabled={!!busy} onClick={() => run("refund", {}, "Refund this order in full? The buyer gets an email.")}>{busy === "refund" ? "Refunding..." : "Refund in full"}</Button>}
       </div>
     </div>
@@ -140,6 +171,16 @@ const ProRoast = () => {
   const refresh = () => qc.invalidateQueries({ queryKey: ["pro", key, admin] });
   const domain = domainOf(order?.url);
   const showPack = !!order?.pack && (order.delivered || order.admin);
+  const adminToken = admin ?? "";
+  const savePack = useCallback(async (pack: any) => {
+    const res = await call({ action: "save-pack", key, admin: adminToken, pack });
+    // Keep the page's copy in step, so leaving edit mode shows what was saved.
+    qc.setQueryData(["pro", key, admin], (old: Order | undefined) => (old ? { ...old, pack: { ...pack, editedAt: res?.editedAt }, editedAt: res?.editedAt ?? old.editedAt, hasOriginal: true } : old));
+    return res;
+  }, [key, adminToken, admin, qc]);
+  const undoEdits = useCallback(async () => { await call({ action: "undo-edits", key, admin: adminToken }); }, [key, adminToken]);
+  const editor = usePackEditor({ base: order?.pack, save: savePack, undo: undoEdits });
+  const canEdit = !!order?.admin && EDITABLE.includes(order?.status ?? "");
 
   const steps = useMemo(() => {
     const s = order?.status ?? "";
@@ -162,7 +203,7 @@ const ProRoast = () => {
         {q.isLoading && <p className="text-gray-400">Loading your order...</p>}
         {q.error && <p className="text-gray-300">I could not find this order. Check the link in your email, or reply to that email and I will sort it out.</p>}
 
-        {order?.admin && <AdminBar order={order} refresh={refresh} />}
+        {order?.admin && <AdminBar order={order} refresh={refresh} editor={editor} />}
 
         {order && !order.delivered && (
           <div className="grid gap-6 lg:grid-cols-[1fr_1fr]">
@@ -183,7 +224,19 @@ const ProRoast = () => {
           </div>
         )}
 
-        {order && showPack && <PackView order={order} domain={domain} />}
+        {order && showPack && (
+          <PackView order={order} domain={domain}
+            pack={canEdit ? editor.draft ?? undefined : undefined}
+            edit={canEdit && editor.on ? { on: true, change: editor.change } : undefined} />
+        )}
+        {canEdit && editor.on && (
+          <div className="print:hidden fixed inset-x-0 bottom-0 z-40 border-t border-web3-orange/50 bg-[#071829]/95 px-4 py-2 backdrop-blur" role="status">
+            <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 text-sm">
+              <span className="text-white"><b>Editing the pack.</b> <SaveLine editor={editor} /></span>
+              <Button size="sm" onClick={editor.toggle} className="min-h-[40px] bg-web3-orange text-web3-dark hover:bg-web3-orange/90">Done editing</Button>
+            </div>
+          </div>
+        )}
 
         {order?.delivered && (
           <div className="print:hidden rounded-xl border border-web3-purple/30 bg-web3-gray p-6 text-sm text-gray-300">

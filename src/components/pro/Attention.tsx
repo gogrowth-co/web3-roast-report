@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Crop, Pen, Section, at, useFix, useShots } from "./shot";
 import { Box, ovalPath, tightBox } from "./pen";
 
@@ -33,7 +33,13 @@ export default function Attention({ p, n }: { p: any; n: string }) {
   const a = p.attention;
   const [tab, setTab] = useState<Tab>("focus");
   const [whole, setWhole] = useState(false);
-  const hasWhole = !!s.full;
+  const [zoom, setZoom] = useState(false);
+  const [open, setOpen] = useState(false);
+  const frameRef = useRef<HTMLDivElement>(null);
+  // Zooming in on a phone: start in the middle of the page, where the headline usually is.
+  useEffect(() => { const el = frameRef.current; if (el && zoom) el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2; }, [zoom, whole]);
+  // A page barely taller than one screen has nothing more to show in "Whole page".
+  const hasWhole = !!s.full && s.pageH >= 1100;
   const showWhole = whole && hasWhole;
 
   if (!a) {
@@ -65,14 +71,18 @@ export default function Attention({ p, n }: { p: any; n: string }) {
   const layer = tab === "focus" ? "fog" : tab === "heat" ? "heat" : "shot";
   const maxShare = Math.max(1, ...items.map((i) => i.share));
 
-  const boxes = tab === "share" ? items.filter((i) => i.box && (showWhole || i.box.y < 900)) : [];
+  // Tiny shares only clutter the picture; they stay in the list.
+  const boxes = tab === "share" ? items.filter((i) => i.box && i.share >= 0.5 && (showWhole || i.box.y < 900)) : [];
   const lows = tab === "contrast" ? low.map((l) => ({ ...l, box: fix(l.box) })).filter((l) => l.box) : [];
+  // Not measurable (gradient behind it): still point at the main button, with a dashed pen.
+  const unmeasured = tab === "contrast" && !showWhole && !low.length && a.topCta && a.topCta.contrast == null ? fix(a.topCta.box) : null;
 
   const frame = (
     <Crop region={R} layer={layer} first={!showWhole && !!s.first} alt={`${TABS.find((t) => t.id === tab)?.label} of ${showWhole ? "your whole page" : "your first screen"}`}
       marks={<>
         {boxes.map((b, i) => <rect key={i} className={`pr-abox ${b.main ? "main" : ""}`} x={b.box!.x} y={b.box!.y} width={b.box!.width} height={b.box!.height} vectorEffect="non-scaling-stroke" />)}
         {lows.map((l, i) => <Pen key={i} d={ovalPath(l.box, 20 + i, 14)} w={3} />)}
+        {unmeasured && <Pen d={ovalPath(unmeasured, 27, 14)} w={2.6} dash />}
         {showWhole && screens.filter((sc) => sc.y > 0).map((sc) => <line key={sc.index} className="pr-fold" x1={0} x2={s.pageW} y1={sc.y} y2={sc.y} vectorEffect="non-scaling-stroke" />)}
       </>}
       overlay={<>
@@ -82,7 +92,7 @@ export default function Attention({ p, n }: { p: any; n: string }) {
         {tab === "focus" && !showWhole && [fix(hero.headlineBox ?? a.topHeadline?.box), fix(hero.subheadBox), fix(a.topCta?.box ?? hero.ctaBox)].map((b0, i) => { const b = b0 && tightBox(b0, [hero.headline ?? a.topHeadline?.text, hero.subhead, undefined][i]); return b && (
           <span key={`q${i}`} className="pr-num" style={at(R, Math.max(24, b.x - 34), b.y + b.height / 2)}>{i + 1}</span>); })}
         {showWhole && screens.map((sc) => (
-          <span key={sc.index} className="pr-screenlabel" style={at(R, 8, sc.y + 6)}>SCREEN {sc.index + 1} · {pct(sc.share)}</span>
+          <span key={sc.index} className="pr-screenlabel" style={{ top: `${((sc.y - R.y) / R.height) * 100}%`, right: 6 }}>SCREEN {sc.index + 1} · {pct(sc.share)}</span>
         ))}
       </>} />
   );
@@ -139,7 +149,7 @@ export default function Attention({ p, n }: { p: any; n: string }) {
     share: showWhole ? (
       <>
         <p className="pr-help">How the looks spread down your whole page, screen by screen. Each number on a box is its share of the looks on its own screen.</p>
-        {screens.length > 0 && (
+        {screens.length > 1 && (
           <div className="pr-screens" role="img" aria-label={`Share of looks per screen: ${screens.map((sc) => `screen ${sc.index + 1} ${pct(sc.share)}`).join(", ")}`}>
             {screens.map((sc) => {
               const m = Math.max(...screens.map((x) => x.share));
@@ -165,7 +175,9 @@ export default function Attention({ p, n }: { p: any; n: string }) {
     contrast: (
       <>
         <p className="pr-help">Text needs to stand out from its background: at least 4.5 to 1 for normal text and 3 to 1 for big text. Below that, people skim past it.</p>
-        {low.length === 0 ? <p className="pr-okline">Every button I checked is easy to read.</p> : (
+        {low.length === 0 && a.topCta && a.topCta.contrast == null ? (
+          <p className="pr-low-note">I could not measure your main button "{a.topCta.text}": there is a gradient or a picture behind it, so there is no single background colour to check it against. Look at it on a phone in daylight. If you have to squint, darken the button or the text.</p>
+        ) : low.length === 0 ? <p className="pr-okline">Every button I checked is easy to read.</p> : (
           <ul className="pr-low">
             {low.map((l, i) => (
               <li key={i}><b>"{l.text}"</b>{measured(l.ratio) ? <> is {Number(l.ratio).toFixed(1)} to 1. Make the text or the button darker until it reaches 4.5 to 1.</> : <> flagged as low contrast, but I could not measure it reliably. Check it with a contrast checker before you change it.</>}</li>
@@ -195,8 +207,15 @@ export default function Attention({ p, n }: { p: any; n: string }) {
       <div className="pr-att">
         <div className="pr-att-frame">
           <div className={`pr-sheet pr-att-sheet ${showWhole ? "tall" : ""}`}>
-            <div className="pr-slug"><span>{TABS.find((t) => t.id === tab)?.label.toUpperCase()}</span><span>{showWhole ? `WHOLE PAGE · ${s.pageH} PX · SCROLL` : "FIRST SCREEN · 1440 × 900"}</span></div>
-            <div className={showWhole ? "pr-scroll" : ""} tabIndex={showWhole ? 0 : undefined} aria-label={showWhole ? "Whole page, scroll to see it all" : undefined}>{frame}</div>
+            <div className="pr-slug"><span>{TABS.find((t) => t.id === tab)?.label.toUpperCase()}</span><span>{showWhole ? `WHOLE PAGE · ${s.pageH} PX` : "FIRST SCREEN · 1440 × 900"}</span></div>
+            <div ref={frameRef} className={`pr-frame ${showWhole ? "whole" : ""} ${zoom ? "zoom" : ""} ${open ? "open" : ""}`} tabIndex={showWhole || zoom ? 0 : undefined}
+              aria-label={showWhole ? "Whole page, scroll to see it all" : undefined}>
+              <div className="pr-frame-in">{frame}</div>
+            </div>
+            <div className="pr-frame-tools">
+              <button type="button" onClick={() => setZoom(!zoom)} aria-pressed={zoom}>{zoom ? "Fit to screen" : "Zoom in"}</button>
+              {showWhole && <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? "Show less" : "Show the whole page"}</button>}
+            </div>
           </div>
         </div>
         <div className="pr-att-panel">

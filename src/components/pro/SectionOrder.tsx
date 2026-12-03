@@ -1,5 +1,6 @@
 import { Section } from "./shot";
 import { arrowPaths } from "./pen";
+import { AddItem, Ed, EdCheck, ItemTools, useEdit } from "./edit";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -21,9 +22,10 @@ function alike(name: string, what: string, b: string) {
 const ROW = 66, GAP = 10, MID = 150;
 
 export default function SectionOrder({ p, n }: { p: any; n: string }) {
+  const { on } = useEdit();
   const next: any[] = (Array.isArray(p.sectionOrder) ? p.sectionOrder : []).map((s: any) => (typeof s === "string" ? { name: s, what: "", new: false } : s));
   const now: any[] = (Array.isArray(p.currentOrder) ? p.currentOrder : []).map((s: any) => (typeof s === "string" ? { name: s } : s));
-  if (!next.length) return null;
+  if (!next.length && !on) return null;
 
   // Match each block of my order to the block it comes from today.
   const used = new Set<number>();
@@ -41,8 +43,8 @@ export default function SectionOrder({ p, n }: { p: any; n: string }) {
 
   return (
     <Section n={n} id="order" kicker="PAGE ORDER" title="The order of your page"
-      sub={p.sectionOrderWhy}>
-      <div className="pr-order" style={{ ["--row" as string]: `${ROW}px`, ["--gap" as string]: `${GAP}px` }}>
+      sub={on ? <Ed path={["sectionOrderWhy"]} value={p.sectionOrderWhy} label="Why this order" /> : p.sectionOrderWhy}>
+      <div className={`pr-order ${on ? "editing" : ""}`} style={{ ["--row" as string]: `${ROW}px`, ["--gap" as string]: `${GAP}px` }}>
         {now.length > 0 && (
           <div className="pr-wire now">
             <div className="pr-wire-h">Now</div>
@@ -70,14 +72,24 @@ export default function SectionOrder({ p, n }: { p: any; n: string }) {
             {next.map((s, j) => (
               <li key={j} className={s.new ? "new" : ""}>
                 <span className="pr-wire-n">{j + 1}</span>
-                <div>
-                  <b>{s.name}{s.new && <span className="pr-newtag">NEW</span>}</b>
-                  {s.what ? <small>{s.what}</small> : <><i /><i className="short" /></>}
-                </div>
+                {on ? (
+                  <div className="pr-wire-ed">
+                    <b><Ed path={["sectionOrder", j, "name"]} value={s.name} line label="Section name" placeholder="Section name" /></b>
+                    <small><Ed path={["sectionOrder", j, "what"]} value={s.what} label="What goes in it" placeholder="What goes in it" /></small>
+                    <EdCheck path={["sectionOrder", j, "new"]} value={!!s.new} label="New section" />
+                    <ItemTools path={["sectionOrder"]} i={j} n={next.length} what="section" />
+                  </div>
+                ) : (
+                  <div>
+                    <b>{s.name}{s.new && <span className="pr-newtag">NEW</span>}</b>
+                    {s.what ? <small>{s.what}</small> : <><i /><i className="short" /></>}
+                  </div>
+                )}
                 {now.length > 0 && <em className="pr-was">{s.new ? "add" : from[j] >= 0 ? (from[j] === j ? "stays" : `was ${from[j] + 1}`) : ""}</em>}
               </li>
             ))}
           </ol>
+          <AddItem path={["sectionOrder"]} item={{ name: "", what: "", new: true }} label="Add a section" />
         </div>
       </div>
     </Section>

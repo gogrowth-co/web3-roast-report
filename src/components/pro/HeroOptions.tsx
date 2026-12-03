@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { CopyBtn, Crop, Section, at, useFix, useShots } from "./shot";
 import { Box } from "./pen";
+import { Ed, useEdit, useShow } from "./edit";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -77,6 +78,8 @@ export default function HeroOptions({ p, n, domain }: { p: any; n: string; domai
   const head = fix(hero.headlineBox), sub = fix(hero.subheadBox), cta = fix(hero.ctaBox);
   const inks = useInks(s.first ?? s.full, [head, sub, cta]);
   const [pick, setPick] = useState(opts.length ? 1 : 0);
+  const { on } = useEdit();
+  const show = useShow();
   if (!opts.length) return null;
   const canMock = !!(s.first || s.full) && !!head;
   const R: Box = { x: 0, y: 0, width: 1440, height: 900 };
@@ -84,12 +87,13 @@ export default function HeroOptions({ p, n, domain }: { p: any; n: string; domai
   const variants = [{ angle: "now", headline: hero.headline, subhead: hero.subhead, cta: hero.cta }, ...opts];
 
   const patch = (b: Box | null, text: string | undefined, ink: Ink | null, kind: "h" | "s" | "c") => {
-    if (!b || !text) return null;
+    if (!b) return null;
+    text = text ?? "";
     const pad = kind === "c" ? 3 : 6;
     const w = kind === "c" ? Math.max(b.width, text.length * b.height * 0.62) : b.width;
     const x = kind === "c" ? b.x + b.width / 2 - w / 2 : b.x;
     const maxFs = kind === "h" ? b.height * 0.86 : kind === "s" ? Math.min(26, b.height * 0.8) : b.height * 0.8;
-    const { fs } = fit(text, w, b.height, maxFs, kind === "h" ? 0.62 : kind === "c" ? 0.58 : 0.52, kind === "c" ? 1 : kind === "h" ? 2 : 3);
+    const { fs } = fit(text || " ", w, b.height, maxFs, kind === "h" ? 0.62 : kind === "c" ? 0.58 : 0.52, kind === "c" ? 1 : kind === "h" ? 2 : 3);
     return (
       <div className={`pr-patch pr-patch-${kind}`} style={{
         ...at(R, x - pad, b.y - pad), width: `${((w + pad * 2) / 1440) * 100}%`, height: `${((b.height + pad * 2) / 900) * 100}%`,
@@ -108,7 +112,7 @@ export default function HeroOptions({ p, n, domain }: { p: any; n: string; domai
     <div className="pr-browser" key={i}>
       <div className="pr-browser-bar"><i /><i /><i /><span>{domain}</span></div>
       <div className="pr-browser-body">
-        <p className="h">{v.headline}</p>
+        {v.headline && <p className="h">{v.headline}</p>}
         {v.subhead && <p className="s">{v.subhead}</p>}
         {v.cta && <span className="c">{v.cta}</span>}
       </div>
@@ -134,16 +138,24 @@ export default function HeroOptions({ p, n, domain }: { p: any; n: string; domai
               {mock(v, i)}
             </div>
             <div className="pr-hero-copy">
-              {i === 0 ? (
+              {i === 0 && !on ? (
                 <p className="pr-help">This is your first screen as a visitor sees it today. Switch to an option to see the new words in place.</p>
+              ) : i === 0 ? (
+                <dl>
+                  <p className="pr-help">Their hero today, as I read it (used in the attention notes and the cover).</p>
+                  <div><dt>Headline</dt><dd className="h"><Ed path={["currentHero", "headline"]} value={hero.headline} label="Current headline" /></dd></div>
+                  <div><dt>Line under it</dt><dd><Ed path={["currentHero", "subhead"]} value={hero.subhead} label="Current line under the headline" /></dd></div>
+                  <div><dt>Main button</dt><dd><Ed path={["currentHero", "cta"]} value={hero.cta} line label="Current main button" /></dd></div>
+                </dl>
               ) : (
                 <>
                   <dl>
-                    <div><dt>Headline</dt><dd className="h">{v.headline}</dd></div>
-                    <div><dt>Line under it</dt><dd>{v.subhead}</dd></div>
-                    <div><dt>Main button</dt><dd><span className="pr-btnmock">{v.cta}</span></dd></div>
+                    {on && <div><dt>Tab name (the angle)</dt><dd><Ed path={["heroRewrites", i - 1, "angle"]} value={angleName(v.angle)} line label={`Option ${String.fromCharCode(64 + i)}: angle`} /></dd></div>}
+                    {show(v.headline) && <div><dt>Headline</dt><dd className="h"><Ed path={["heroRewrites", i - 1, "headline"]} value={v.headline} label={`Option ${String.fromCharCode(64 + i)}: headline`} /></dd></div>}
+                    {show(v.subhead) && <div><dt>Line under it</dt><dd><Ed path={["heroRewrites", i - 1, "subhead"]} value={v.subhead} label={`Option ${String.fromCharCode(64 + i)}: line under it`} /></dd></div>}
+                    {show(v.cta) && <div><dt>Main button</dt><dd>{on ? <Ed path={["heroRewrites", i - 1, "cta"]} value={v.cta} line label={`Option ${String.fromCharCode(64 + i)}: main button`} /> : <span className="pr-btnmock">{v.cta}</span>}</dd></div>}
                   </dl>
-                  <CopyBtn text={`${v.headline}\n${v.subhead}\n${v.cta}`} label="Copy all three" />
+                  <CopyBtn text={[v.headline, v.subhead, v.cta].filter((x) => x && String(x).trim()).join("\n")} label="Copy all three" />
                 </>
               )}
             </div>

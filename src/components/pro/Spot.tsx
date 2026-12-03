@@ -1,5 +1,5 @@
 import React from "react";
-import { Crop, Pen, at, useRegion, useShots } from "./shot";
+import { Crop, Pen, at, useNarrow, useRegion, useShots } from "./shot";
 import { Box, ovalPath, strikePaths, tickPath, tightBox, wavyPath } from "./pen";
 
 export type Mark = "oval" | "strike" | "tick" | "wavy" | "oval+strike";
@@ -29,6 +29,9 @@ interface SpotProps {
 export function Spot({ box, text, mark = "oval", seed = 1, note, tag, alt, minW = 620, minH = 210, maxH = 420, missing, missingTag, className = "" }: SpotProps) {
   const s = useShots();
   const region = useRegion();
+  const narrow = useNarrow();
+  // On a phone the crop is ~350 px wide: zoom closer so the words stay readable.
+  if (narrow && box) { minW = Math.min(minW, Math.max(box.width + 40, 400)); minH = Math.min(minH, 150); }
   const canShow = !!box && (!!s.full || (!!s.first && box.y + box.height <= 900));
   if (!box || !canShow) {
     return (

@@ -1,5 +1,6 @@
 import { BarChart3, Sprout, Terminal, User } from "lucide-react";
 import { Section } from "./shot";
+import { Ed, EdSelect, useEdit, useShow } from "./edit";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -49,9 +50,20 @@ function Radar({ scores, tone }: { scores: any; tone: string }) {
 }
 
 export default function Readers({ p, n }: { p: any; n: string }) {
+  const { on } = useEdit();
+  const show = useShow();
   const readers: any[] = Array.isArray(p.readers) ? p.readers : [];
   if (!readers.length) return null;
-  const avg = p.readerAverages;
+  // Averages follow the scores, so they stay right after Gabriel changes one.
+  const avg: Record<string, number> | null = (() => {
+    const out: Record<string, number> = {};
+    for (const [k] of SCORE_WORDS) {
+      const v = readers.map((r) => Number(r.scores?.[k]?.score)).filter((x) => x >= 1 && x <= 5);
+      if (v.length) out[k] = Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10;
+    }
+    return Object.keys(out).length ? out : p.readerAverages ?? null;
+  })();
+  const SCORE_OPTS = [1, 2, 3, 4, 5].map((v) => ({ v, t: `${v} of 5` }));
   return (
     <Section n={n} id="readers" kicker="THE READERS" title="I sent three Web3 readers to your page"
       sub="Each one lands on it for the first time and tells me what they think it is, what they can do there and why they should care. They are simulated readers built from real Web3 profiles, not a panel of real people.">
@@ -68,7 +80,8 @@ export default function Readers({ p, n }: { p: any; n: string }) {
         </div>
       )}
       <div className="pr-readers">
-        {readers.map((r) => {
+        {readers.map((r, ri) => {
+          const P = (...k: (string | number)[]) => ["readers", ri, ...k];
           const look = LOOKS[r.id] ?? { icon: User, tone: "aqua", tagline: "Web3 reader" };
           const Icon = look.icon;
           return (
@@ -82,24 +95,26 @@ export default function Readers({ p, n }: { p: any; n: string }) {
                 {r.scores && <Radar scores={r.scores} tone={look.tone} />}
               </header>
               {r.brief && <p className="pr-reader-brief">{r.brief}</p>}
-              {r.quote && <blockquote className="pr-quote"><span aria-hidden="true">“</span>{r.quote}</blockquote>}
+              {show(r.quote) && <blockquote className="pr-quote"><span aria-hidden="true">“</span><Ed path={P("quote")} value={r.quote} label={`${r.label}: quote`} /></blockquote>}
               <dl className="pr-qa">
-                <div><dt>What they think it is</dt><dd>{r.whatIsIt}</dd></div>
-                <div><dt>What they think they can do</dt><dd>{r.whatCanIDo}</dd></div>
-                <div><dt>Why they would bother</dt><dd>{r.whyShouldI}</dd></div>
+                {show(r.whatIsIt) && <div><dt>What they think it is</dt><dd><Ed path={P("whatIsIt")} value={r.whatIsIt} label={`${r.label}: what they think it is`} /></dd></div>}
+                {show(r.whatCanIDo) && <div><dt>What they think they can do</dt><dd><Ed path={P("whatCanIDo")} value={r.whatCanIDo} label={`${r.label}: what they think they can do`} /></dd></div>}
+                {show(r.whyShouldI) && <div><dt>Why they would bother</dt><dd><Ed path={P("whyShouldI")} value={r.whyShouldI} label={`${r.label}: why they would bother`} /></dd></div>}
               </dl>
               <ul className="pr-scores">
                 {SCORE_WORDS.map(([k, w]) => r.scores?.[k] && (
-                  <li key={k} title={r.scores[k].why}><span>{w}</span><Meter v={r.scores[k].score} label={w} /></li>
+                  <li key={k} title={on ? undefined : r.scores[k].why}><span>{w}</span>
+                    <EdSelect path={P("scores", k, "score")} value={r.scores[k].score} options={SCORE_OPTS} label={`${r.label}: ${w}`}><Meter v={r.scores[k].score} label={w} /></EdSelect>
+                  </li>
                 ))}
               </ul>
-              <details className="pr-why">
+              <details className="pr-why" open={on || undefined}>
                 <summary>Why these scores</summary>
-                <ul>{SCORE_WORDS.map(([k, w]) => r.scores?.[k]?.why && <li key={k}><b>{w}:</b> {r.scores[k].why}</li>)}</ul>
+                <ul>{SCORE_WORDS.map(([k, w]) => r.scores?.[k] && show(r.scores[k].why) && <li key={k}><b>{w}:</b> <Ed path={P("scores", k, "why")} value={r.scores[k].why} label={`${r.label}: why ${w}`} /></li>)}</ul>
               </details>
               <footer className="pr-reader-foot">
-                {r.nextStep && <div className="pr-next"><span>What they do next</span><b>{nextWords(r.nextStep)}</b></div>}
-                {r.missing && <p className="pr-hand pr-win">What would win them over: {r.missing}</p>}
+                {show(r.nextStep) && <div className="pr-next"><span>What they do next</span><b>{on ? <Ed path={P("nextStep")} value={r.nextStep} line label={`${r.label}: what they do next`} /> : nextWords(r.nextStep)}</b></div>}
+                {show(r.missing) && <p className="pr-hand pr-win">What would win them over: <Ed path={P("missing")} value={r.missing} label={`${r.label}: what would win them over`} /></p>}
               </footer>
             </article>
           );
