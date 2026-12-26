@@ -15,7 +15,7 @@ const HeroSection = () => (
     </div>
     <div className="lp-proofwrapper">
       <div className="lp-proofcol"><ProofSheet /></div>
-      <p className="lp-hero-cap"><b>Illustration: a typical DeFi homepage, marked up the way your report marks up yours.</b> Ondara is made up. Your page is real.</p>
+      <p className="lp-hero-cap"><b>Illustration: a typical Web3 homepage, marked up the way your report marks up yours.</b> Ondara is made up. Your page is real.</p>
     </div>
   </section>
 );
