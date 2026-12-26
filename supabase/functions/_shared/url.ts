@@ -24,3 +24,9 @@ export function isPublicWebUrl(raw: string): boolean {
   if (!/^(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/.test(tld)) return false;
   return true;
 }
+
+/** The visitor's own address: Cloudflare's header, else the first entry of the forwarding chain. "unknown" shares one counter. */
+export function clientIp(headers: Headers): string {
+  const ip = (headers.get("cf-connecting-ip") ?? headers.get("x-forwarded-for") ?? "").split(",")[0].trim().toLowerCase();
+  return /^[0-9a-f.:]{3,45}$/.test(ip) ? ip : "unknown";
+}

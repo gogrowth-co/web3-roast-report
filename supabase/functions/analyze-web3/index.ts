@@ -2,7 +2,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import "https://deno.land/x/xhr@0.1.0/mod.ts"
 
-import { isPublicWebUrl } from "../_shared/url.ts";
+import { clientIp, isPublicWebUrl } from "../_shared/url.ts";
 import { cleanSource, trafficOf } from "../_shared/source.ts";
 import { corsHeaders, handleErrorResponse, validateEnvironmentVars, updateRoastStatus, validateRequest } from "./utils.ts";
 import { captureAndStoreScreenshot } from "./screenshot.ts";
@@ -75,7 +75,9 @@ serve(async (req) => {
         // UX nicety. Separate rate_limits key from the per-roastId
         // retry-throttle used further down, same check_rate_limit RPC, same
         // rate_limits table.
-        const clientIP = req.headers.get('x-forwarded-for') || 'unknown';
+        // One counter per visitor: x-forwarded-for also lists our provider's own proxies, which change between requests, so the
+        // whole header gave the same visitor a new allowance almost every time (37 counters for 13 visitors, 2026-12-26).
+        const clientIP = clientIp(req.headers);
         const dailyCapKey = `daily-free-roast:${clientIP}`;
         console.log("Checking daily free-roast cap for key:", dailyCapKey);
         const dailyCapResponse = await fetch(`${supabaseUrl}/rest/v1/rpc/check_rate_limit`, {
@@ -255,7 +257,7 @@ serve(async (req) => {
     }
     
     // Rate limiting: Check if this session/IP has exceeded limits (only for pending roasts)
-    const clientIP = req.headers.get('x-forwarded-for') || 'unknown';
+    const clientIP = clientIp(req.headers);
     const rateLimitKey = `${sessionId || clientIP}:${roastId}`;
     
     console.log("Checking rate limit for key:", rateLimitKey);
