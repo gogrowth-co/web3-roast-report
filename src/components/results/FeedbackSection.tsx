@@ -79,7 +79,7 @@ const FeedbackSection = ({ findings, locked = false, lockedSlot, fixCount = 0, h
       </CardHeader>
       <CardContent>
         <Tabs defaultValue="all" className="w-full">
-          <TabsList className="w-full justify-start">
+          <TabsList className="w-full h-auto flex-wrap justify-start">
             <TabsTrigger value="all">All</TabsTrigger>
             <TabsTrigger value="high">High Priority</TabsTrigger>
             <TabsTrigger value="medium">Medium</TabsTrigger>

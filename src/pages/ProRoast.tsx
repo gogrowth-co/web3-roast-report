@@ -195,7 +195,7 @@ const ProRoast = () => {
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <a href="/" className="text-sm font-semibold text-web3-orange">Web3 ROAST</a>
-            <h1 className="text-3xl sm:text-4xl font-bold text-white print:text-black mt-1">Pro Roast{domain ? <span className="text-gray-400">: {domain}</span> : null}</h1>
+            <h1 className="text-3xl sm:text-4xl font-bold text-white print:text-black mt-1 [overflow-wrap:anywhere]">Pro Roast{domain ? <span className="text-gray-400">: {domain}</span> : null}</h1>
           </div>
           {showPack && <Button variant="outline" className="print:hidden" onClick={() => window.print()}><Printer className="h-4 w-4 mr-2" />Save as PDF</Button>}
         </header>
@@ -230,7 +230,7 @@ const ProRoast = () => {
             edit={canEdit && editor.on ? { on: true, change: editor.change } : undefined} />
         )}
         {canEdit && editor.on && (
-          <div className="print:hidden fixed inset-x-0 bottom-0 z-40 border-t border-web3-orange/50 bg-[#071829]/95 px-4 py-2 backdrop-blur" role="status">
+          <div className="print:hidden fixed inset-x-0 z-40 border-t border-web3-orange/50 bg-[#071829]/95 px-4 py-2 backdrop-blur" style={{ bottom: "var(--consent-h, 0px)" }} role="status">
             <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 text-sm">
               <span className="text-white"><b>Editing the pack.</b> <SaveLine editor={editor} /></span>
               <Button size="sm" onClick={editor.toggle} className="min-h-[40px] bg-web3-orange text-web3-dark hover:bg-web3-orange/90">Done editing</Button>

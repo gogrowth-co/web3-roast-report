@@ -471,6 +471,8 @@ const Results = () => {
       {/* One ask at a time: a visitor who has not given an email sees only the
           free-report form; the Pro Roast and Growth Audit offers appear once
           the report is unlocked. */}
+      {/* room for the fixed offer and cookie bars, so the end of the report can be read and tapped */}
+      {!locked && <div aria-hidden="true" className="print:hidden" style={{ height: 'calc(7.5rem + var(--consent-h, 0px))' }} />}
       {!locked && <UpgradeBanner onUpgrade={handleUpgradeClick} isUpgrading={isUpgrading} label={pro.buttonLabel} soldOut={pro.soldOut} founding={pro.offer?.founding ?? true} foundingLeft={pro.offer?.foundingLeft ?? 20} />}
     </div>
   );

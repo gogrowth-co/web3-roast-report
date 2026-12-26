@@ -37,7 +37,7 @@ const UpgradeBanner = ({ onUpgrade, isUpgrading, label, soldOut, founding, found
   if (isHidden) return null;
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 bg-zinc-900 border-t border-zinc-800 shadow-lg z-50">
+    <div className="fixed left-0 right-0 bg-zinc-900 border-t border-zinc-800 shadow-lg z-50" style={{ bottom: "var(--consent-h, 0px)" }}>
       <div className="max-w-7xl mx-auto px-4 py-3 flex flex-col sm:flex-row items-center justify-between">
         <div className="flex items-center mb-3 sm:mb-0">
           <Sparkles className="h-5 w-5 text-amber-500 mr-2" />

@@ -337,7 +337,7 @@
 @media (max-width:1023px) {
   .pr-cover-left { grid-template-columns:1fr; }
   .pr-cover-left .pr-stats { grid-column:1; }
-  .pr-readers { grid-template-columns:1fr; }
+  .pr-readers { grid-template-columns:minmax(0,1fr); }
   .pr-att { grid-template-columns:1fr; }
   .pr-claims { grid-template-columns:1fr 1fr; }
   .pr-passes ul { grid-template-columns:1fr 1fr; }
