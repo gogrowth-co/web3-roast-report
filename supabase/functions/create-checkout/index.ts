@@ -3,6 +3,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import Stripe from "https://esm.sh/stripe@14.21.0?target=deno";
 import { currentOffer, randomHex } from "../_shared/pro.ts";
+import { sourceLabel } from "../_shared/source.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -207,12 +208,19 @@ serve(async (req) => {
 
     // Look up the page this roast is about, for the order row.
     let roastUrl: string | null = null;
+    // Where the buyer came from: kept on the scan, copied to the order and to Stripe.
+    let source: Record<string, string> | null = null;
+    let traffic = 'unknown';
     {
-      const { data: a } = await supabase.from('anonymous_roasts').select('url').eq('id', roastId).maybeSingle();
+      const { data: a } = await supabase.from('anonymous_roasts').select('url, source, traffic').eq('id', roastId).maybeSingle();
       roastUrl = a?.url ?? null;
+      source = a?.source ?? null;
+      traffic = a?.traffic ?? 'unknown';
       if (!roastUrl) {
-        const { data: s } = await supabase.from('roasts').select('url').eq('id', roastId).maybeSingle();
+        const { data: s } = await supabase.from('roasts').select('url, source').eq('id', roastId).maybeSingle();
         roastUrl = s?.url ?? null;
+        source = s?.source ?? null;
+        if (source) traffic = 'outside';
       }
     }
 
@@ -228,6 +236,7 @@ serve(async (req) => {
         redeem_by: Math.floor(Date.now() / 1000) + 3600, name: 'Pro Roast live replay',
       });
       discounts = [{ coupon: coupon.id }];
+      traffic = 'test';
     }
 
     // Create a Stripe checkout session
@@ -255,7 +264,7 @@ serve(async (req) => {
       // forward it with the order_created event too, once the sale is real.
       // ga_cid lets stripe-webhook send the GA4 purchase server-side, into the
       // buyer's own session, whether or not they ever reach /order-complete.
-      metadata: { roastId, origin, oppref: oppref ?? '', ga_cid: gaClientId ?? '', product: 'pro_roast_v1', founding: offer.founding ? '1' : '0' },
+      metadata: { roastId, origin, oppref: oppref ?? '', ga_cid: gaClientId ?? '', product: 'pro_roast_v1', traffic_source: sourceLabel(source), traffic, founding: offer.founding ? '1' : '0' },
     });
 
     // Save the checkout session to the purchases table
@@ -286,6 +295,8 @@ serve(async (req) => {
       email: knownEmail,
       amount_cents: session.amount_total ?? offer.priceCents,
       founding: offer.founding,
+      source,
+      traffic,
     });
     if (proError) console.error('Error inserting pro_roasts row:', proError);
 

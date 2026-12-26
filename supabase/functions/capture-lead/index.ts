@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { escapeHtml, leadEmail, REPLY_TO, sendEmail, SITE } from "../_shared/email.ts";
 import { submitHubspotForm } from "../_shared/hubspot.ts";
+import { sourceLabel } from "../_shared/source.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -47,7 +48,7 @@ serve(async (req) => {
 
     const { data: roast } = await supabase
       .from("anonymous_roasts")
-      .select("id, session_id, url, status, score, screenshot_url, ai_analysis")
+      .select("id, session_id, url, status, score, screenshot_url, ai_analysis, source, traffic")
       .eq("id", roastId)
       .maybeSingle();
     if (!roast || roast.session_id !== sessionId) return json({ error: "Roast not found" }, 404);
@@ -122,12 +123,13 @@ serve(async (req) => {
       if (roast.ai_analysis?.screenshotBlocked) problems.push("screenshot was a bot check");
       if (!roast.screenshot_url) problems.push("no screenshot");
       const check = problems.length ? `CHECK THIS REPORT: ${problems.join(", ")}` : "";
+      const from = `${sourceLabel(roast.source)} (${roast.traffic})`;
       const scoreText = score !== null ? `${score}/100` : "no score";
       await sendEmail({
         to: REPLY_TO,
         subject: `${check ? "[check report] " : ""}New Web3 Roast lead (${scoreText}): ${String(roast.url).slice(0, 80)}`,
-        html: `<p>New lead from the free roast.</p>${check ? `<p><strong>${escapeHtml(check)}</strong></p>` : ""}<ul><li><strong>Email:</strong> ${escapeHtml(email)}</li><li><strong>Project:</strong> ${safeUrl}</li><li><strong>Score:</strong> ${scoreText}</li><li><strong>Report:</strong> <a href="${reportLink}">${reportLink}</a></li></ul>`,
-        text: `New lead from the free roast.\n${check ? check + "\n" : ""}Email: ${email}\nProject: ${roast.url}\nScore: ${scoreText}\nReport: ${reportLink}`,
+        html: `<p>New lead from the free roast.</p>${check ? `<p><strong>${escapeHtml(check)}</strong></p>` : ""}<ul><li><strong>Email:</strong> ${escapeHtml(email)}</li><li><strong>Project:</strong> ${safeUrl}</li><li><strong>Score:</strong> ${scoreText}</li><li><strong>Source:</strong> ${escapeHtml(from)}</li><li><strong>Report:</strong> <a href="${reportLink}">${reportLink}</a></li></ul>`,
+        text: `New lead from the free roast.\n${check ? check + "\n" : ""}Email: ${email}\nProject: ${roast.url}\nScore: ${scoreText}\nSource: ${from}\nReport: ${reportLink}`,
         idempotencyKey: `lead-alert:${roastId}:${email}`,
       });
     }

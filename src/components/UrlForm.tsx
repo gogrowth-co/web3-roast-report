@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Loader2 } from "lucide-react";
 import { trackUrlSubmission } from '@/utils/analytics';
+import { getSource, isOwnDevice } from '@/lib/source';
 import { isPublicWebUrl } from '@/utils/url';
 
 const ANALYZE_FAILED = "We couldn't analyze this page. Check that the URL is public and try again.";
@@ -77,7 +78,8 @@ const UrlForm = ({ id = 'landing-page-url', variant = 'default' }: UrlFormProps)
             { 
               url: trimmedUrl,
               status: 'pending',
-              user_id: session.user.id
+              user_id: session.user.id,
+              source: { ...getSource() }
             }
           ])
           .select('id')
@@ -95,7 +97,7 @@ const UrlForm = ({ id = 'landing-page-url', variant = 'default' }: UrlFormProps)
         // Results.tsx's useRoastStatus hook triggers the actual analysis
         // once we land there, same as the logged-in path below.
         const { data, error } = await supabase.functions.invoke('analyze-web3', {
-          body: { url: trimmedUrl, sessionId },
+          body: { url: trimmedUrl, sessionId, source: getSource(), own: isOwnDevice() },
         });
 
         if (error) {

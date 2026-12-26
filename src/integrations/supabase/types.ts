@@ -178,6 +178,7 @@ export type Database = {
           expert_analysis: Json | null
           id: string
           score: number | null
+          source: Json | null
           screenshot_url: string | null
           status: string
           url: string
@@ -191,6 +192,7 @@ export type Database = {
           expert_analysis?: Json | null
           id?: string
           score?: number | null
+          source?: Json | null
           screenshot_url?: string | null
           status?: string
           url: string
@@ -204,6 +206,7 @@ export type Database = {
           expert_analysis?: Json | null
           id?: string
           score?: number | null
+          source?: Json | null
           screenshot_url?: string | null
           status?: string
           url?: string

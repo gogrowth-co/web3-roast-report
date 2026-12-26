@@ -113,7 +113,7 @@ export function choose(value: Choice): void {
       clearToolCookies();
       w.oaiq?.("consent", false);
       guardXRequests();
-      try { localStorage.removeItem("oppref"); } catch { /* storage blocked */ }
+      try { localStorage.removeItem("oppref"); localStorage.removeItem("roast_source"); } catch { /* storage blocked */ }
       // TikTok's loaded script keeps writing its session cookies (ttcsid) on this document after revoke: clear them for as long as
       // the document lives (index.html clears any leftover on the next page load)
       if (!holding) {

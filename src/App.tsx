@@ -10,6 +10,7 @@ import { HelmetProvider } from 'react-helmet-async';
 import { useSession } from "@/hooks/useSession";
 import { useEffect } from "react";
 import { trackPageView, captureOppref, trackOaiPageView } from "@/utils/analytics";
+import { captureSource } from "@/lib/source";
 import Index from "./pages/Index";
 import Auth from "./pages/Auth";
 import NotFound from "./pages/NotFound";
@@ -20,6 +21,9 @@ import ProRoast from "./pages/ProRoast";
 import About from "./pages/About";
 import Dashboard from "./pages/Dashboard";
 import PendingRoastClaimer from "@/components/PendingRoastClaimer";
+
+// Before the router can change the address the visitor landed on.
+captureSource();
 
 // Track page views
 const RouteChangeTracker = () => {

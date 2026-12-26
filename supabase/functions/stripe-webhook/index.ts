@@ -413,6 +413,7 @@ serve(async (req) => {
             amount: session.amount_total != null ? `$${(session.amount_total / 100).toFixed(2)}${pro.founding ? ' (founding)' : ''}` : 'unknown',
             dueBy: dueText(pro.deadline_at),
             adminLink: `${SITE}/pro/${pro.key}?admin=${pro.admin_token}`,
+            source: `${metadata?.traffic_source || 'unknown'}${metadata?.traffic ? ` (${metadata.traffic})` : ''}`,
             note: 'The pack builds by itself (heatmap, readers, trust audit, fixes). You get a second email when it is ready for your 10-minute Loom.',
           })
         : null;

@@ -3,6 +3,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import "https://deno.land/x/xhr@0.1.0/mod.ts"
 
 import { isPublicWebUrl } from "../_shared/url.ts";
+import { cleanSource, trafficOf } from "../_shared/source.ts";
 import { corsHeaders, handleErrorResponse, validateEnvironmentVars, updateRoastStatus, validateRequest } from "./utils.ts";
 import { captureAndStoreScreenshot } from "./screenshot.ts";
 import { buildPageContext, validateAnalysis } from "./openai.ts";
@@ -117,6 +118,7 @@ serve(async (req) => {
           console.log("Reusing existing anonymous roast for this session+url:", roastId);
         }
       } else {
+        const source = cleanSource(requestData.source);
         const createResponse = await fetch(`${supabaseUrl}/rest/v1/anonymous_roasts`, {
           method: 'POST',
           headers: {
@@ -129,6 +131,8 @@ serve(async (req) => {
             session_id: sessionId,
             url: requestedUrl,
             status: 'pending',
+            source,
+            traffic: trafficOf({ source, own: requestData.own, userAgent: req.headers.get('user-agent') }),
           }),
         });
 

@@ -110,7 +110,10 @@
       // Lovable preview hosts and any other non-production host are marked
       // traffic_type=internal so the GA4 "Internal Traffic" data filter drops
       // them in both properties. Production hosts are untouched.
-      if (['roast.mangabeira.net', 'web3roast.com', 'www.web3roast.com'].indexOf(window.location.hostname) === -1) {
+      // So are Gabriel's own devices: ?own=1 marks the browser once (src/lib/source.ts keeps the mark, ?own=0 clears it).
+      var own = false;
+      try { own = !/[?&]own=0(&|$)/.test(location.search) && (/[?&]own=1(&|$)/.test(location.search) || localStorage.getItem('roast_own') === '1'); } catch (e) {}
+      if (own || ['roast.mangabeira.net', 'web3roast.com', 'www.web3roast.com'].indexOf(window.location.hostname) === -1) {
         gtag('set', { traffic_type: 'internal' });
       }
       // Web3 Roast's own standalone property, kept for continuity with its
