@@ -1,4 +1,5 @@
 import { adsAllowed } from '@/lib/consent';
+import { isOwnDevice } from '@/lib/source';
 
 
 /**
@@ -95,6 +96,21 @@ export const trackUrlSubmission = (url: string) => {
   trackEvent('url_submission', {
     url: url.replace(/^https?:\/\//, '').split('/')[0] // Only track domain for privacy
   });
+};
+
+// A visitor sees the report of the page they scanned: once per report. This is the goal of the ChatGPT ads test (2027-01), which needs a
+// standard event ("scan_started" is custom and cannot be a goal). Never for a report opened from a shared or emailed link, nor on
+// Gabriel's own devices: neither is a scan an ad brought.
+export const trackReportViewed = (roastId: string) => {
+  try {
+    if (isOwnDevice()) return;
+    const key = `report_viewed_${roastId}`;
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, '1');
+  } catch (_) {
+    // storage blocked: the event id below still lets the ad platform drop a repeat
+  }
+  oaiMeasure('contents_viewed', { type: 'contents', contents: [{ id: 'free-report', name: 'Free report', content_type: 'report' }] }, { event_id: `report_viewed:${roastId}` });
 };
 
 // purchase is sent server-side by stripe-webhook (GA4 Measurement Protocol),

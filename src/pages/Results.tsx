@@ -22,7 +22,7 @@ import { Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import SEO from '@/components/SEO';
 import { cn } from '@/lib/utils';
-import { getOppref, getGaClientId, trackBeginCheckout, trackGenerateLead } from '@/utils/analytics';
+import { getOppref, getGaClientId, trackBeginCheckout, trackGenerateLead, trackReportViewed } from '@/utils/analytics';
 import type { AIAnalysis } from '@/types/analysis';
 
 const Results = () => {
@@ -74,6 +74,11 @@ const Results = () => {
       .find((el) => el && el.offsetParent !== null);
     target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [roast?.status]);
+
+  // The visitor's own finished report is on screen (a ?k= link is someone opening a shared, emailed or sample report).
+  useEffect(() => {
+    if (id && roast?.status === 'completed' && isAnonymous && !leadToken) trackReportViewed(id);
+  }, [id, roast?.status, isAnonymous, leadToken]);
 
   // Remember an anonymous visitor's roast as soon as they see it, so a signup
   // from anywhere (header, login page, Google) claims it and the result email
